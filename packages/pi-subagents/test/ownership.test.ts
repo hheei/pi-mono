@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { createSubagentOwnership, type OwnedScope, ownerLockPath } from "../src/ownership.js";
 import { holdProcessLock } from "../src/process-lock.js";
 import { insertOwnedChild, listOwnedChildren, openStateDb } from "../src/state-db.js";
@@ -51,8 +51,18 @@ function view(childId: string, status: DispatchResult): unknown {
 	};
 }
 
+const temporaryStateDirectories: string[] = [];
+
+afterEach(() => {
+	for (const directory of temporaryStateDirectories.splice(0)) {
+		rmSync(directory, { recursive: true, force: true });
+	}
+});
+
 function temporaryStatePath(): string {
-	return join(mkdtempSync(join(tmpdir(), "pi-subagents-owned-unit-")), "state.sqlite");
+	const directory = mkdtempSync(join(tmpdir(), "pi-subagents-owned-unit-"));
+	temporaryStateDirectories.push(directory);
+	return join(directory, "state.sqlite");
 }
 
 /**

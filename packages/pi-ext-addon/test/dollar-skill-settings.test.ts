@@ -1,7 +1,7 @@
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import {
 	DOLLAR_SKILL_SETTINGS_GROUP,
 	loadDollarSkillConfig,
@@ -9,6 +9,22 @@ import {
 	saveDollarSkillConfig,
 } from "../src/dollar-skill/config.js";
 import { createDollarSkillSettingsProvider } from "../src/dollar-skill/index.js";
+
+const temporaryDirectories: string[] = [];
+
+afterEach(async () => {
+	await Promise.all(
+		temporaryDirectories
+			.splice(0)
+			.map((directory) => rm(directory, { recursive: true, force: true })),
+	);
+});
+
+async function temporaryDirectory(prefix: string): Promise<string> {
+	const directory = await mkdtemp(join(tmpdir(), prefix));
+	temporaryDirectories.push(directory);
+	return directory;
+}
 
 describe("dollar skill settings", () => {
 	test("normalizes untrusted values", () => {
@@ -23,7 +39,7 @@ describe("dollar skill settings", () => {
 	});
 
 	test("round-trips its section without overwriting sibling settings", async () => {
-		const cwd = await mkdtemp(join(tmpdir(), "pi-dollar-skill-"));
+		const cwd = await temporaryDirectory("pi-dollar-skill-");
 		const settingsPath = join(cwd, "ext_settings.json");
 		await writeFile(settingsPath, JSON.stringify({ external: true }));
 		await saveDollarSkillConfig(cwd, { enabled: false, maxSuggestions: 7 });
@@ -39,7 +55,7 @@ describe("dollar skill settings", () => {
 	});
 
 	test("ignores the retired pi-dollar-skill section", async () => {
-		const cwd = await mkdtemp(join(tmpdir(), "pi-dollar-skill-legacy-"));
+		const cwd = await temporaryDirectory("pi-dollar-skill-legacy-");
 		const settingsPath = join(cwd, "ext_settings.json");
 		await writeFile(
 			settingsPath,
@@ -49,7 +65,7 @@ describe("dollar skill settings", () => {
 	});
 
 	test("uses unique temporary files for concurrent saves", async () => {
-		const cwd = await mkdtemp(join(tmpdir(), "pi-dollar-skill-concurrent-"));
+		const cwd = await temporaryDirectory("pi-dollar-skill-concurrent-");
 		await Promise.all([
 			saveDollarSkillConfig(cwd, { enabled: true, maxSuggestions: 3 }),
 			saveDollarSkillConfig(cwd, { enabled: false, maxSuggestions: 7 }),
@@ -58,7 +74,7 @@ describe("dollar skill settings", () => {
 	});
 
 	test("provider validates limits without changing a live feature", async () => {
-		const settingsDirectory = await mkdtemp(join(tmpdir(), "pi-dollar-skill-provider-"));
+		const settingsDirectory = await temporaryDirectory("pi-dollar-skill-provider-");
 		const provider = createDollarSkillSettingsProvider({ settingsDirectory });
 		const group = provider.groups[0];
 		const limit = group?.fields.find((field) => field.id === "maxSuggestions");
