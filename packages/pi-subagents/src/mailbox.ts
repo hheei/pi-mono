@@ -1,13 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { errorMessage } from "@hheei/pi-ext-core";
-import {
-	holdProcessLock,
-	type ProcessLock,
-	processLockHeld,
-	processLockPath,
-} from "./process-lock.js";
+import { holdProcessLock, type ProcessLock, processLockPath } from "./process-lock.js";
+import { createProcessPresence } from "./process-presence.js";
 import { BridgeError, DEFAULT_MAX_BUFFERED_EVENTS } from "./protocol.js";
 import {
 	claimCommand,
@@ -62,73 +56,24 @@ export function createMailboxTransport(options: {
 }): MailboxTransport {
 	const db = openStateDb(options.filePath);
 	const pollMs = options.pollMs ?? DEFAULT_POLL_MS;
-	const seen = new Set<string>();
 	const eventListeners = new Set<(childId: string, event: unknown) => void>();
-	const connectionListeners = new Set<(childId: string, connected: boolean) => void>();
+	/** Who is alive is a lock question, not a message question: the transport only schedules it. */
+	const presence = createProcessPresence({
+		filePath: options.filePath,
+		parentSessionId: options.parentSessionId,
+		pollMs,
+		...(options.diagnose === undefined ? {} : { diagnose: options.diagnose }),
+	});
 	/** One lifetime per transport: closing it settles every request still waiting on a reply. */
 	const lifetime = new AbortController();
 	let closed = false;
 	let polling = false;
 
-	const emitConnection = (childId: string, connected: boolean): void => {
-		for (const listener of [...connectionListeners]) {
-			try {
-				listener(childId, connected);
-			} catch (error) {
-				options.diagnose?.(`connection listener failed: ${errorMessage(error)}`);
-			}
-		}
-	};
-
-	const lockHeld = (childId: string): boolean | undefined => {
-		const lockPath = processLockPath(options.filePath, options.parentSessionId, childId);
-		if (lockPath === undefined) return false;
-		try {
-			return processLockHeld(lockPath);
-		} catch (error) {
-			options.diagnose?.(`could not probe the process lock for ${childId}: ${errorMessage(error)}`);
-			return undefined;
-		}
-	};
-
-	const noticeLocks = (): void => {
-		if (closed) return;
-		const directory = join(dirname(options.filePath), "locks", options.parentSessionId);
-		let names: string[] = [];
-		try {
-			names = readdirSync(directory);
-		} catch (error) {
-			const missing =
-				typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
-			if (!missing) {
-				options.diagnose?.(`could not read process locks: ${errorMessage(error)}`);
-				return;
-			}
-		}
-		const heldNow = new Set<string>();
-		for (const name of names) {
-			if (!name.endsWith(".lock")) continue;
-			const childId = name.slice(0, -".lock".length);
-			const held = lockHeld(childId);
-			if (held === true || (held === undefined && seen.has(childId))) heldNow.add(childId);
-		}
-		for (const childId of heldNow) {
-			if (seen.has(childId)) continue;
-			seen.add(childId);
-			emitConnection(childId, true);
-		}
-		for (const childId of [...seen]) {
-			if (heldNow.has(childId)) continue;
-			seen.delete(childId);
-			emitConnection(childId, false);
-		}
-	};
-
 	const takeParentCommands = async (): Promise<void> => {
 		if (closed || polling) return;
 		polling = true;
 		try {
-			noticeLocks();
+			presence.observe();
 			// Empty is the common tick. A read sees it; claiming would take a write lock and fsync.
 			if (!hasPendingCommand(db, options.parentSessionId, "to_parent")) return;
 			const claimed = withWrite(db, () => claimParentCommands(db, options.parentSessionId));
@@ -141,10 +86,7 @@ export function createMailboxTransport(options: {
 				});
 			};
 			for (const command of claimed) {
-				if (!seen.has(command.subagentId) && lockHeld(command.subagentId) === true) {
-					seen.add(command.subagentId);
-					emitConnection(command.subagentId, true);
-				}
+				presence.markSeen(command.subagentId);
 				if (command.operation === "event") {
 					let event: unknown = command.payload;
 					try {
@@ -200,13 +142,8 @@ export function createMailboxTransport(options: {
 
 	return {
 		endpoint: options.filePath,
-		isConnected(childId) {
-			return lockHeld(childId) !== false;
-		},
-		disconnect(childId) {
-			if (lockHeld(childId) !== false) return;
-			if (seen.delete(childId)) emitConnection(childId, false);
-		},
+		isConnected: presence.isConnected,
+		disconnect: presence.disconnect,
 		async request(childId, operation, payload, requestOptions) {
 			const id = randomUUID();
 			enqueueCommand(db, {
@@ -231,27 +168,12 @@ export function createMailboxTransport(options: {
 				eventListeners.delete(listener);
 			};
 		},
-		onConnectionChange(listener) {
-			connectionListeners.add(listener);
-			return () => {
-				connectionListeners.delete(listener);
-			};
-		},
-		async waitUntilSeen(childId, waitOptions) {
-			const timeoutMs = waitOptions?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
-			const started = Date.now();
-			while (Date.now() - started < timeoutMs) {
-				if (waitOptions?.signal?.aborted) return false;
-				if (lockHeld(childId) === true) {
-					if (!seen.has(childId)) {
-						seen.add(childId);
-						emitConnection(childId, true);
-					}
-					return true;
-				}
-				await delay(pollMs);
-			}
-			return false;
+		onConnectionChange: presence.onConnectionChange,
+		waitUntilSeen(childId, waitOptions) {
+			return presence.waitUntilSeen(childId, {
+				timeoutMs: waitOptions?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+				...(waitOptions?.signal === undefined ? {} : { signal: waitOptions.signal }),
+			});
 		},
 		close() {
 			closed = true;
@@ -518,11 +440,4 @@ function abortReason(signal: AbortSignal | undefined): BridgeError {
 	const reason: unknown = signal?.reason;
 	if (reason instanceof BridgeError) return reason;
 	return new BridgeError("aborted", "The mailbox request was cancelled");
-}
-
-function delay(ms: number): Promise<void> {
-	return new Promise((resolve) => {
-		const timer = setTimeout(resolve, ms);
-		timer.unref?.();
-	});
 }
