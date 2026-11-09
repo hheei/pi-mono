@@ -71,6 +71,7 @@ Pi internals (reference, not contract):
 
 Behaviour that must hold, per package:
 
+- [Standalone mailbox design](mailbox/design.md): independent Node library/CLI, three entry points, blocking receive, read acknowledgements, and staged integration; not a Pi extension and not yet implemented.
 - `pi-subagents`:
   - [Runtime contract](pi-subagents/spec.md): identity, ownership, data flow, tools, persistence, mailbox protocol, lifecycle, host contract, failure semantics.
   - [Scope and roadmap](pi-subagents/roadmap.md): user goals, explicit non-goals, definition of done, and implementation order.
