@@ -1,49 +1,37 @@
-import type { ExtensionAPI, ExtensionUIContext, Skill } from "@earendil-works/pi-coding-agent";
+/**
+ * The Pi entry: registration only.
+ *
+ * A child Pi is registered as a bridge client; the parent registers one session lifecycle that
+ * assembles its collaborators — report delivery, mailbox transport, presentation host, manager —
+ * and then the tools, commands, footer and transcript renderers over it. Everything the session
+ * owns is released through the lifecycle's resource registry, in one place.
+ */
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
-	type BackgroundDelivery,
 	createRenderThrottle,
-	DEFAULT_MAX_BYTES,
 	errorMessage,
-	fitsOutputBudget,
 	getBackgroundDelivery,
 	provideService,
 	registerExtensionLifecycle,
-	truncateWithSpill,
 } from "@hheei/pi-ext-core";
-import { discoverAgents, type SkillCatalogEntry } from "./agent-resolver.js";
+import { discoverAgents } from "./agent-resolver.js";
 import { registerChildBridge } from "./child-bridge.js";
 import { registerParentCommands } from "./commands.js";
 import { activeControllerRole } from "./controller-role.js";
-import type { ChildIdentity, PanelHost, RuntimeAttachment, SubagentRecord } from "./domain.js";
-import { BRIDGE_ENVIRONMENT_KEYS, isOperationError, isThinkingLevel } from "./domain.js";
-import {
-	createCmuxHostAdapter,
-	createHcHostAdapter,
-	createHerdrHostAdapter,
-	createRexHostAdapter,
-	type HostAttachment,
-	type HostAttachmentIdentity,
-	listCmuxAttachments,
-	listHcAttachments,
-	listHerdrAttachments,
-	listRexAttachments,
-	rebindCmuxSurface,
-	rebindHcTerminal,
-	rebindHerdrTab,
-	rebindRexBlock,
-	selectHostAdapter,
-	systemHostCommandRunner,
-} from "./host-adapter.js";
-import { appendSubagentInfo, displaySubagentText, registerSubagentInfo } from "./info.js";
-import type { HostList } from "./lease.js";
+import type { ChildIdentity, SubagentRecord } from "./domain.js";
+import { BRIDGE_ENVIRONMENT_KEYS, isOperationError } from "./domain.js";
+import { composeHostPresentation } from "./host-presentation.js";
+import { registerSubagentInfo } from "./info.js";
 import { createMailboxTransport } from "./mailbox.js";
-import { type ParentChannel, type ParentChannelReport, SubagentManager } from "./manager.js";
+import { type ParentChannel, SubagentManager } from "./manager.js";
 import { transformSubagentsMarkdown } from "./markdown.js";
 import { createSubagentOwnership, SUBAGENT_OWNERSHIP_SERVICE } from "./ownership.js";
+import { createParentChannel } from "./parent-channel.js";
+import { createLaunchResolver, trackLoadedSkills } from "./parent-session.js";
 import { sweepUncertainDispatch } from "./receipts.js";
 import { createSubagentRegistry } from "./registry.js";
-import { launchChild, openChildPanel, prepareRuntimeDirectory } from "./runtime.js";
-import { persistSubagentIntent, resolveSubagentLaunch } from "./session-bootstrap.js";
+import { launchChild, prepareRuntimeDirectory } from "./runtime.js";
+import { persistSubagentIntent } from "./session-bootstrap.js";
 import { createSubagentStatus } from "./status.js";
 import { registerInteractiveToolActivation } from "./tool-activation.js";
 import { registerParentTools } from "./tools.js";
@@ -58,12 +46,6 @@ function diagnose(message: string): void {
 	if (process.env.DEBUG || process.env.PI_SUBAGENTS_DEBUG) {
 		console.error(`pi-subagents: ${message}`);
 	}
-}
-
-/** Parent channel plus the teardown its owner must call. */
-export interface ParentChannelHandle extends ParentChannel {
-	/** Unregisters delivery and appends anything still held without waking the parent. */
-	dispose(): void;
 }
 
 function requiredBridgeValue(env: NodeJS.ProcessEnv, key: string): string {
@@ -85,167 +67,6 @@ function childIdentityFromEnv(env: NodeJS.ProcessEnv): ChildIdentity | undefined
 	};
 }
 
-/**
- * How child reports reach the parent conversation.
- *
- * Busy parents receive a steer into the next model step. Idle parents get one new turn per
- * microtask batch; the shared coordinator makes this channel and the Bash one agree on which
- * message requests it.
- */
-/**
- * The host's own listing of what still exists. Recovery asks one question — is this attachment still
- * there? — and each host answers it with its own inventory.
- */
-function listHostAttachments(
-	host: PanelHost,
-	env: NodeJS.ProcessEnv = process.env,
-): Promise<HostList> {
-	switch (host) {
-		case "herdr":
-			return listHerdrAttachments(systemHostCommandRunner, 10_000, { env });
-		case "cmux":
-			return listCmuxAttachments(systemHostCommandRunner, 10_000);
-		case "hc":
-			return listHcAttachments(systemHostCommandRunner, 10_000);
-		case "rex":
-			return listRexAttachments(systemHostCommandRunner, 10_000, { env });
-	}
-}
-
-/** A panel that survived a parent reload is watched, never reopened: the child owns its own TUI. */
-function rebindHostAttachment(options: {
-	readonly host: PanelHost;
-	readonly attachmentId: string;
-	readonly ownerId: string;
-	readonly ownsAttachment: (identity: HostAttachmentIdentity) => boolean;
-}): HostAttachment {
-	switch (options.host) {
-		case "hc":
-			return rebindHcTerminal({
-				address: options.attachmentId,
-				ownerId: options.ownerId,
-				ownsAttachment: options.ownsAttachment,
-			});
-		case "herdr":
-			return rebindHerdrTab({
-				tabId: options.attachmentId,
-				ownerId: options.ownerId,
-				ownsAttachment: options.ownsAttachment,
-			});
-		case "cmux":
-			return rebindCmuxSurface({
-				surfaceId: options.attachmentId,
-				ownerId: options.ownerId,
-				ownsAttachment: options.ownsAttachment,
-			});
-		case "rex":
-			return rebindRexBlock({
-				blockId: options.attachmentId,
-				ownerId: options.ownerId,
-				ownsAttachment: options.ownsAttachment,
-			});
-	}
-}
-
-export function createParentChannel(
-	pi: Pick<ExtensionAPI, "sendMessage" | "on" | "appendEntry">,
-	deps: {
-		readonly isIdle: () => boolean;
-		readonly ui: Pick<ExtensionUIContext, "notify">;
-		readonly delivery: BackgroundDelivery;
-		readonly signal?: AbortSignal;
-	},
-): ParentChannelHandle {
-	const held: ParentChannelReport[] = [];
-	let disposed = false;
-
-	const flush = (triggerTurn: boolean): void => {
-		if (held.length === 0) return;
-		const reports = [...held];
-		held.length = 0;
-		try {
-			pi.sendMessage(
-				{
-					customType: "subagent-report",
-					content: reports.map(reportText).join("\n\n"),
-					display: false,
-					details: { reports },
-				},
-				{ triggerTurn, deliverAs: "steer" },
-			);
-		} catch (error) {
-			held.unshift(...reports);
-			throw error;
-		}
-		for (const report of reports) {
-			try {
-				appendSubagentInfo(pi, report);
-			} catch (error) {
-				// The model already received this batch; an entry failure must not resend it.
-				deps.ui.notify(
-					displaySubagentText(
-						`Could not display subagent report for ${report.childId}: ${errorMessage(error)}`,
-					),
-					"error",
-				);
-			}
-		}
-	};
-
-	const registration = deps.delivery.registerChannel({
-		isIdle: deps.isIdle,
-		hasPending: () => !deps.signal?.aborted && held.length > 0,
-		flush,
-	});
-	const stopWatching = pi.on("agent_start", () => registration.request());
-	const stopSettled = pi.on("agent_settled", () => registration.request());
-
-	return {
-		async deliver(report: ParentChannelReport): Promise<void> {
-			if (disposed) throw new Error("Parent report channel is disposed");
-			// A report that already fits stays on the synchronous path: a batch is flushed in the same
-			// microtask, and awaiting a spill that will not happen would delay every ordinary report.
-			held.push(
-				fitsOutputBudget(report.message, REPORT_LIMITS) ? report : await cappedReport(report),
-			);
-			registration.request();
-		},
-		dispose(): void {
-			disposed = true;
-			registration.dispose();
-			stopWatching();
-			stopSettled();
-			// The session is going away, so the held reports are appended for the record without
-			// starting a run in a parent that is being torn down.
-			flush(false);
-		},
-	};
-}
-
-/**
- * Pi publishes the skills it loaded with every prompt; a definition names them the same way, so
- * the launch path needs exactly the name and the file path from that list.
- */
-export function skillCatalogFromLoaded(skills: readonly Skill[]): readonly SkillCatalogEntry[] {
-	return skills.map((skill) => ({ name: skill.name, path: skill.filePath }));
-}
-
-function reportText(report: ParentChannelReport): string {
-	return `[Subagent ${report.agent} ${report.childId}: ${report.reason}]\n${report.message}`;
-}
-
-/**
- * A child's final answer is a result the parent reads, so it obeys the shared budget. It is stored
- * as plain text rather than pointing back at the child's transcript: a transcript is JSONL that must
- * be parsed to find the one message, which costs more than the copy.
- */
-const REPORT_LIMITS = { maxBytes: DEFAULT_MAX_BYTES, maxLines: Number.POSITIVE_INFINITY };
-
-async function cappedReport(report: ParentChannelReport): Promise<ParentChannelReport> {
-	const spilled = await truncateWithSpill(report.message, `sub-${report.childId}`, REPORT_LIMITS);
-	return spilled.truncated ? { ...report, message: spilled.text } : report;
-}
-
 export default function piSubagentsExtension(pi: ExtensionAPI): void {
 	const child = childIdentityFromEnv(process.env);
 	if (child !== undefined) {
@@ -260,27 +81,31 @@ export default function piSubagentsExtension(pi: ExtensionAPI): void {
 			const parentSessionId = context.sessionManager.getSessionId();
 			const registry = createSubagentRegistry({ parentSessionId });
 			sweepUncertainDispatch(registry.path, parentSessionId);
-			// Presentation is chosen once per parent session: herdr-core first, then herdr, then cmux,
-			// and a parent with none of them runs every child in the background. Successful selection stays silent; only actual
-			// failures and fallback diagnostics are reported by the launch path.
-			const ownerId = parentSessionId;
-			const ownsAttachment = (identity: HostAttachmentIdentity): boolean =>
-				identity.createdBy === ownerId;
 			const controller = activeControllerRole();
-			const hostSelection = controller
-				? {
-						available: false as const,
-						selectedHost: null,
-						reason: "standalone controller keeps children in the background",
-					}
-				: await selectHostAdapter({
-						adapters: {
-							hc: createHcHostAdapter({ ownerId, ownsAttachment }),
-							herdr: createHerdrHostAdapter({ ownerId, ownsAttachment }),
-							cmux: createCmuxHostAdapter({ ownerId, ownsAttachment }),
-							rex: createRexHostAdapter({ ownerId, ownsAttachment }),
-						},
-					});
+			// A launch and a reconnecting child wait on the same bridge connection. The mailbox is opened
+			// further down; every caller of this runs after it, so the closure resolves then.
+			const waitForBridge = (childId: string, signal?: AbortSignal): Promise<boolean> =>
+				mailbox.waitUntilSeen(childId, {
+					timeoutMs: START_WINDOW_MS,
+					...(signal === undefined ? {} : { signal }),
+				});
+			// Presentation is chosen once per parent session: herdr-core first, then herdr, then cmux,
+			// and a parent with none of them runs every child in the background. A controller is its
+			// own entry and keeps every child there. Successful selection stays silent; only actual
+			// failures and fallback diagnostics are reported by the launch path.
+			const presentation =
+				controller === undefined
+					? await composeHostPresentation({
+							ownerId: parentSessionId,
+							registry,
+							waitForBridge,
+							signal: runtime.signal,
+							diagnose,
+						})
+					: {
+							available: false as const,
+							reason: "standalone controller keeps children in the background",
+						};
 			const parentChannel =
 				controller ??
 				createParentChannel(pi, {
@@ -332,58 +157,18 @@ export default function piSubagentsExtension(pi: ExtensionAPI): void {
 			await prepareRuntimeDirectory(diagnose);
 			runtime.resources.add("subagent-bridge", () => mailbox.close());
 			// A definition names skills the way Pi lists them, so the parent's loaded skill set is
-			// the only name → path catalog; Pi hands it over before every prompt of this session.
-			let skillCatalog: readonly SkillCatalogEntry[] = controller?.skills ?? [];
-			if (controller === undefined) {
-				const unsubscribeSkillCatalog = pi.on("before_agent_start", (event) => {
-					const skills =
-						(event.systemPromptOptions as { skills?: readonly Skill[] } | undefined)?.skills ?? [];
-					skillCatalog = skillCatalogFromLoaded(skills);
-				});
-				runtime.resources.add("subagent-skill-catalog", unsubscribeSkillCatalog);
+			// the only name → path catalog; a controller already holds the skills it was begun with.
+			const trackedSkills = controller === undefined ? trackLoadedSkills(pi) : undefined;
+			if (trackedSkills !== undefined) {
+				runtime.resources.add("subagent-skill-catalog", () => trackedSkills.dispose());
 			}
-			const closeOldAttachment = (record: SubagentRecord) => {
-				const old = record.runtime?.attachment;
-				if (old?.kind !== "panel") return undefined;
-				return async () => {
-					try {
-						const handle = rebindHostAttachment({
-							host: old.host,
-							attachmentId: old.id,
-							ownerId,
-							ownsAttachment,
-						});
-						await handle.cleanup();
-					} catch {}
-				};
-			};
+			const loadedSkills = () => trackedSkills?.current() ?? controller?.skills ?? [];
 
 			manager = new SubagentManager({
 				parentSessionId,
 				registry,
 				channel,
-				async resolve(input) {
-					const model = context.model;
-					if (model === undefined) throw new Error("No parent model is selected");
-					const thinking = context.thinkingLevel ?? pi.getThinkingLevel();
-					if (!isThinkingLevel(thinking)) {
-						throw new Error(`Unsupported parent thinking level: ${thinking}`);
-					}
-					const records = await registry.list().catch(() => []);
-					const existingSubagentIds = records.map((record) => record.subagentId);
-					return resolveSubagentLaunch({
-						input,
-						cwd: context.cwd,
-						modelRegistry: context.modelRegistry,
-						skillCatalog,
-						existingSubagentIds,
-						enforceEnabled: true,
-						parent: {
-							model: { provider: model.provider, id: model.id },
-							thinking,
-						},
-					});
-				},
+				resolve: createLaunchResolver({ context, pi, registry, skills: loadedSkills }),
 				bootstrap(input) {
 					return persistSubagentIntent({ registry, ...input });
 				},
@@ -393,35 +178,14 @@ export default function piSubagentsExtension(pi: ExtensionAPI): void {
 					return launchChild({
 						registry,
 						record,
-						waitForBridge: (childId, signal) =>
-							mailbox.waitUntilSeen(childId, {
-								timeoutMs: START_WINDOW_MS,
-								...(signal === undefined ? {} : { signal }),
-							}),
+						waitForBridge,
 						signal: runtime.signal,
 						diagnose,
 					});
 				},
 				presentation: {
-					reason: hostSelection.reason,
-					...(hostSelection.available
-						? {
-								openPanel: (record) =>
-									openChildPanel({
-										registry,
-										record,
-										host: hostSelection.adapter,
-										waitForBridge: (childId, signal) =>
-											mailbox.waitUntilSeen(childId, {
-												timeoutMs: START_WINDOW_MS,
-												...(signal === undefined ? {} : { signal }),
-											}),
-										closeOldAttachment: closeOldAttachment(record),
-										signal: runtime.signal,
-										diagnose,
-									}),
-							}
-						: {}),
+					reason: presentation.reason,
+					...(presentation.available ? { openPanel: presentation.open } : {}),
 				},
 				// Adoption is a wait, never a spawn: a child that survived this parent reconnects on
 				// its own, and one that did not stays recorded until a send starts it again.
@@ -431,25 +195,13 @@ export default function piSubagentsExtension(pi: ExtensionAPI): void {
 						signal: runtime.signal,
 					});
 				},
-				...(hostSelection.available
+				...(presentation.available
 					? {
 							directory: {
-								host: hostSelection.selectedHost,
-								list: () => listHostAttachments(hostSelection.selectedHost),
+								host: presentation.host,
+								list: presentation.list,
 								open: async (record: SubagentRecord) => {
-									const launch = await openChildPanel({
-										registry,
-										record,
-										host: hostSelection.adapter,
-										waitForBridge: (childId: string, signal?: AbortSignal) =>
-											mailbox.waitUntilSeen(childId, {
-												timeoutMs: START_WINDOW_MS,
-												...(signal === undefined ? {} : { signal }),
-											}),
-										closeOldAttachment: closeOldAttachment(record),
-										signal: runtime.signal,
-										diagnose,
-									});
+									const launch = await presentation.open(record);
 									if (launch.handle !== undefined) {
 										manager.holdAttachment(record.subagentId, launch.handle);
 									}
@@ -458,15 +210,7 @@ export default function piSubagentsExtension(pi: ExtensionAPI): void {
 									}
 									return { id: launch.handle.identity.attachmentId };
 								},
-								rebind: (attachment: RuntimeAttachment) =>
-									attachment.kind === "panel"
-										? rebindHostAttachment({
-												host: attachment.host,
-												attachmentId: attachment.id,
-												ownerId,
-												ownsAttachment,
-											})
-										: undefined,
+								rebind: presentation.rebind,
 							},
 						}
 					: {}),

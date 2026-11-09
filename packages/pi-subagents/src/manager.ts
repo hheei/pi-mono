@@ -1,7 +1,4 @@
-import { createReadStream } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { createInterface } from "node:readline";
-import { errorMessage, isRecord } from "@hheei/pi-ext-core";
+import { errorMessage } from "@hheei/pi-ext-core";
 import { attachRetainedChild, type ChildRuntime } from "./child-process.js";
 import {
 	type AgentSummary,
@@ -25,16 +22,22 @@ import { isOperationError } from "./domain.js";
 import type { HostAttachment } from "./host-adapter.js";
 import { stripHindsightContent } from "./launch-spec.js";
 import type { HostDirectory, LeaseReady } from "./lease.js";
-import { commitLease, createConversationLease, type RuntimeGoneOutcome } from "./lease.js";
+import { applyLeaseEdge, createConversationLease, type RuntimeGoneOutcome } from "./lease.js";
 import type { OwnershipGuard } from "./ownership.js";
-import { processLockHeld, processLockPath } from "./process-lock.js";
 import {
-	BridgeError,
-	type BridgeOperation,
-	isChildInputPayload,
-	isChildLifecyclePayload,
-	isContactReportPayload,
-} from "./protocol.js";
+	acknowledgedControl,
+	acknowledgedPath,
+	readEntriesReply,
+	readWorkState,
+} from "./pi-harness/bridge.js";
+import { type ChildEventReading, readChildEvent } from "./pi-harness/events.js";
+import {
+	persistedReplyFinished,
+	readSessionEntries,
+	readSessionPage,
+} from "./pi-harness/session.js";
+import { processLockHeld, processLockPath } from "./process-lock.js";
+import { BridgeError, type BridgeOperation, isContactReportPayload } from "./protocol.js";
 import {
 	abandonReceipts,
 	latestReceiptForChild,
@@ -55,65 +58,6 @@ import {
 import type { SubagentRegistry } from "./registry.js";
 import type { LaunchOutcome } from "./runtime.js";
 import { findSessionFile, planSessionPlacement } from "./session-bootstrap.js";
-
-async function readSessionJsonlEntries(filePath: string): Promise<readonly unknown[]> {
-	const content = await readFile(filePath, "utf8");
-	const entries: unknown[] = [];
-	for (const line of content.split("\n")) {
-		const trimmed = line.trim();
-		if (trimmed.length > 0) {
-			try {
-				entries.push(JSON.parse(trimmed));
-			} catch {
-				// Ignore corrupted line
-			}
-		}
-	}
-	return entries;
-}
-
-/** One transcript page, parsed only through the requested window. */
-async function readSessionJsonlPage(
-	filePath: string,
-	cursor: number,
-	limit: number,
-): Promise<{ readonly entries: unknown[]; readonly nextCursor?: number } | undefined> {
-	const entries: unknown[] = [];
-	let index = 0;
-	let past = false;
-	const stream = createReadStream(filePath, { encoding: "utf8" });
-	stream.on("error", () => {
-		// The async iterator rejects with the same error; the listener keeps it from escaping.
-	});
-	const lines = createInterface({ input: stream, crlfDelay: Infinity });
-	try {
-		for await (const line of lines) {
-			const trimmed = line.trim();
-			if (trimmed.length === 0) continue;
-			let parsed: unknown;
-			try {
-				parsed = JSON.parse(trimmed);
-			} catch {
-				continue;
-			}
-			if (index >= cursor) {
-				if (entries.length >= limit) {
-					past = true;
-					break;
-				}
-				entries.push(parsed);
-			}
-			index += 1;
-		}
-	} catch {
-		return undefined;
-	} finally {
-		lines.close();
-		stream.destroy();
-	}
-	if (index === 0 && entries.length === 0) return undefined;
-	return { entries, ...(past ? { nextCursor: cursor + entries.length } : {}) };
-}
 
 import {
 	createStateProjector,
@@ -261,30 +205,10 @@ function failure(
 	};
 }
 
-function acknowledgedPath(response: unknown): string {
-	if (
-		!isRecord(response) ||
-		response.accepted !== true ||
-		typeof response.path !== "string" ||
-		response.path === ""
-	) {
-		throw new BridgeError("invalid_state", "Child did not confirm its session path");
-	}
-	return response.path;
-}
-
 /** A compaction request is a control operation, not a turn. */
 function isCompactCommand(task: string): boolean {
 	const trimmed = task.trim();
 	return trimmed === "/compact" || trimmed.startsWith("/compact ");
-}
-
-/** The child names the compaction a request started or joined; without it, nothing can settle it. */
-function acknowledgedControl(response: unknown): string {
-	if (!isRecord(response) || typeof response.controlId !== "string" || response.controlId === "") {
-		throw new BridgeError("invalid_state", "Child did not confirm which compaction it runs");
-	}
-	return response.controlId;
 }
 
 function publicChild(
@@ -333,33 +257,6 @@ function withDeadline<T>(operation: Promise<T>, timeoutMs: number): Promise<T> {
 			},
 		);
 	});
-}
-
-/**
- * Extracts the trailing text of the most recent assistant message in session entries.
- * Used to automatically capture a subagent's final output without requiring a tool call.
- */
-export function extractLastAssistantText(entries: readonly unknown[]): string | undefined {
-	for (let i = entries.length - 1; i >= 0; i--) {
-		const entry = entries[i];
-		const message = isRecord(entry) && isRecord(entry.message) ? entry.message : undefined;
-		if (message?.role !== "assistant") continue;
-		if (typeof message.content === "string") {
-			const text = message.content.trim();
-			if (text !== "") return text;
-		} else if (Array.isArray(message.content)) {
-			const text = message.content
-				.filter(
-					(p): p is { type: "text"; text: string } =>
-						isRecord(p) && p.type === "text" && typeof p.text === "string",
-				)
-				.map((p) => p.text)
-				.join("\n")
-				.trim();
-			if (text !== "") return text;
-		}
-	}
-	return undefined;
 }
 
 export class SubagentManager {
@@ -660,7 +557,10 @@ export class SubagentManager {
 	): Promise<SubagentRecord | undefined> {
 		const current = await this.#deps.registry.get(id);
 		if (current === undefined) return undefined;
-		const next = await commitLease(this.#deps.registry, id, { type: "runtime-gone", outcome });
+		const next = await this.#update(
+			id,
+			(record) => applyLeaseEdge(record, { type: "runtime-gone", outcome }) ?? record,
+		);
 		if (
 			outcome === "drop" &&
 			current.state === "running" &&
@@ -1106,7 +1006,7 @@ export class SubagentManager {
 			(await findSessionFile(record.launchConfig.sessionDir, record.sessionId));
 		if (sessionPath === undefined) return undefined;
 		try {
-			const diskEntries = await readSessionJsonlEntries(sessionPath);
+			const diskEntries = await readSessionEntries(sessionPath);
 			return diskEntries.length > 0 ? diskEntries : undefined;
 		} catch {
 			return undefined;
@@ -1141,18 +1041,8 @@ export class SubagentManager {
 			const response = await this.#request(id, "get_entries", { cursor, limit }).catch(
 				() => undefined,
 			);
-			if (
-				isRecord(response) &&
-				Array.isArray(response.entries) &&
-				(response.entries.length > 0 || cursor > 0)
-			) {
-				const nextCursor =
-					typeof response.nextCursor === "number" ? response.nextCursor : undefined;
-				return {
-					entries: response.entries,
-					...(nextCursor === undefined ? {} : { nextCursor }),
-				};
-			}
+			const page = readEntriesReply(response, cursor);
+			if (page !== undefined) return page;
 		}
 		const record = await this.#deps.registry.get(id).catch(() => undefined);
 		if (record === undefined) return undefined;
@@ -1160,7 +1050,7 @@ export class SubagentManager {
 			record.sessionPath ??
 			(await findSessionFile(record.launchConfig.sessionDir, record.sessionId));
 		if (sessionPath === undefined) return undefined;
-		return readSessionJsonlPage(sessionPath, cursor, limit);
+		return readSessionPage(sessionPath, cursor, limit);
 	}
 
 	#request(id: string, operation: BridgeOperation, payload?: unknown): Promise<unknown> {
@@ -1376,18 +1266,9 @@ export class SubagentManager {
 		if (projector === undefined || record === undefined) return;
 		const facts = await this.#facts(id, record.unacknowledgedInput);
 		if (facts !== undefined) projector.applyTranscriptFacts(facts);
-		const state = await this.#request(id, "get_state");
-		if (
-			!isRecord(state) ||
-			typeof state.idle !== "boolean" ||
-			typeof state.pendingMessages !== "boolean"
-		) {
-			throw new BridgeError("invalid_state", `Child ${id} did not confirm its current work state`);
-		}
+		const state = readWorkState(id, await this.#request(id, "get_state"));
 		const idle = state.idle && !state.pendingMessages;
-		if (typeof state.path === "string" && state.path !== "") {
-			this.#paths.set(id, state.path);
-		}
+		if (state.path !== undefined) this.#paths.set(id, state.path);
 		if ((this.#workVersions.get(id) ?? 0) === workVersion) {
 			if (idle) this.#working.delete(id);
 			else this.#working.add(id);
@@ -2139,7 +2020,10 @@ export class SubagentManager {
 			let stopped: SubagentRecord;
 			try {
 				// The intent is written before anything is ended, so an interrupted stop is still a stop.
-				stopped = await commitLease(this.#deps.registry, id, { type: "stop-intent" });
+				stopped = await this.#update(
+					id,
+					(current) => applyLeaseEdge(current, { type: "stop-intent" }) ?? current,
+				);
 			} catch (error) {
 				this.#stopping.delete(id);
 				return failure("stop", errorMessage(error), id, record.state, [], true);
@@ -2381,7 +2265,8 @@ export class SubagentManager {
 
 	/** Applies a bridge event to this child's record and notifies the raw child-event listeners. */
 	public handleEvent(childId: string, event: unknown): void {
-		if (isRecord(event) && event.type === "agent_start") {
+		const reading = readChildEvent(event);
+		if (reading.started) {
 			this.#workVersions.set(childId, (this.#workVersions.get(childId) ?? 0) + 1);
 			this.#working.add(childId);
 			this.#notify();
@@ -2389,9 +2274,9 @@ export class SubagentManager {
 		// Counted before the per-child queue: an event that arrives while a reclaim is running is
 		// queued behind it and could otherwise not cancel a decision already in flight. Only a new
 		// turn cancels a reply that is already waiting.
-		this.#bumpActivity(childId, isRecord(event) && resumesChildWork(event.type));
+		this.#bumpActivity(childId, reading.resumesWork);
 		const workVersion = this.#workVersions.get(childId) ?? 0;
-		void this.#mutate(childId, () => this.#observe(childId, event, workVersion)).catch(
+		void this.#mutate(childId, () => this.#observe(childId, reading, workVersion)).catch(
 			(error: unknown) => {
 				diagnose(`failed to project event for ${childId}: ${errorMessage(error)}`);
 			},
@@ -2423,24 +2308,24 @@ export class SubagentManager {
 		});
 	}
 
-	async #observe(id: string, event: unknown, workVersion: number): Promise<void> {
-		const value = isRecord(event) ? event : undefined;
-		if (value === undefined) return;
-		if (value.type === "child_lifecycle" && isChildLifecyclePayload(value)) {
+	async #observe(id: string, reading: ChildEventReading, workVersion: number): Promise<void> {
+		if (reading.kind === "ignored") return;
+		if (reading.kind === "lifecycle") {
+			const notice = reading.payload;
 			const record = await this.#deps.registry.get(id);
 			if (
 				record === undefined ||
 				record.intent === "stopped" ||
-				value.parentSessionId !== record.parentSessionId ||
-				value.childId !== id ||
-				value.runtimeIdentity !== record.runtime?.runtimeIdentity
+				notice.parentSessionId !== record.parentSessionId ||
+				notice.childId !== id ||
+				notice.runtimeIdentity !== record.runtime?.runtimeIdentity
 			)
 				return;
-			if (value.kind === "user_interrupt") {
+			if (notice.kind === "user_interrupt") {
 				const message =
-					value.message === undefined || value.message === ""
+					notice.message === undefined || notice.message === ""
 						? "Task is unfinished and waiting for user intent."
-						: value.message;
+						: notice.message;
 				this.#working.delete(id);
 				const projector = this.#projectors.get(id);
 				if (projector !== undefined) {
@@ -2460,7 +2345,7 @@ export class SubagentManager {
 				this.#notify();
 				return;
 			}
-			if (value.kind === "left_session") {
+			if (notice.kind === "left_session") {
 				this.#working.delete(id);
 				// The process now serves another session, so it is no longer this child's runtime. Its
 				// runtime evidence is dropped, so neither a reconnect nor a later adopt can mistake the new
@@ -2473,7 +2358,10 @@ export class SubagentManager {
 				// The socket is not this child's channel any more either: leaving it up would let a
 				// relaunch mistake the old connection for the new runtime.
 				this.#deps.bridge.disconnect(id);
-				await commitLease(this.#deps.registry, id, { type: "left-session" });
+				await this.#update(
+					id,
+					(current) => applyLeaseEdge(current, { type: "left-session" }) ?? current,
+				);
 				this.#recordSettlement({
 					childId: id,
 					status: "failed",
@@ -2486,20 +2374,20 @@ export class SubagentManager {
 			// whether the runtime is gone.
 			return;
 		}
-		if (value.type === "child_input" && isChildInputPayload(value)) {
+		if (reading.kind === "input") {
 			// Someone typed into the panel, so the child is not idle any more. Only human input counts:
 			// a message this parent sent over the bridge arrives as `rpc` and says nothing about the
 			// panel. The turn that follows re-arms the countdown when it ends with nothing pending.
-			if (value.source === "interactive") this.#clearSettledPanelClose(id);
+			if (reading.payload.source === "interactive") this.#clearSettledPanelClose(id);
 			return;
 		}
 		const record = await this.#deps.registry.get(id);
 		if (record === undefined || record.intent === "stopped") return;
 		const projector = this.#projectors.get(id);
 		if (projector === undefined) return;
-		projector.applyEvent(event);
+		projector.applyEvent(reading.event);
 		let confirmedInput: string | undefined;
-		if (value.type === "turn_end" || value.type === "agent_end") {
+		if (reading.turnEnded) {
 			// A finished turn is exactly when the session file has the message, so this is where
 			// unacknowledged input becomes part of the child's conversation.
 			const facts = await this.#facts(id, record.unacknowledgedInput);
@@ -2545,7 +2433,7 @@ export class SubagentManager {
 		} else {
 			this.#clearSettledPanelClose(id);
 		}
-		if (value.type === "agent_settled" && (this.#workVersions.get(id) ?? 0) === workVersion) {
+		if (reading.settled && (this.#workVersions.get(id) ?? 0) === workVersion) {
 			this.#working.delete(id);
 			this.#notify();
 			const latestRecord = (await this.#deps.registry.get(id)) ?? current;
@@ -2683,6 +2571,7 @@ export class SubagentManager {
 		return this.#mutate(id, () => this.#update(id, updater));
 	}
 
+	/** Commits manager state, then reconciles working state and publishes its new projection. */
 	async #update(
 		id: string,
 		updater: (record: SubagentRecord) => SubagentRecord,
@@ -2720,33 +2609,6 @@ function durableProjection(
 	if (inputConfirmed) return true;
 	if (snapshot.state !== record.state) return true;
 	return undefined;
-}
-
-function resumesChildWork(type: unknown): boolean {
-	return (
-		type === "agent_start" ||
-		type === "turn_start" ||
-		type === "auto_retry_start" ||
-		type === "auto_retry"
-	);
-}
-
-/** The last conversational message is an assistant reply that already finished. */
-function persistedReplyFinished(entries: readonly unknown[]): boolean {
-	for (let index = entries.length - 1; index >= 0; index -= 1) {
-		const entry = entries[index];
-		if (!isRecord(entry) || entry.type !== "message" || !isRecord(entry.message)) continue;
-		const message = entry.message;
-		if (message.role === "user") return false;
-		if (message.role !== "assistant") continue;
-		return (
-			message.stopReason !== "error" &&
-			message.stopReason !== "aborted" &&
-			message.stopReason !== "pending" &&
-			message.stopReason !== "deferred"
-		);
-	}
-	return false;
 }
 
 /** Polls until the writer lock is free; a lock probe that cannot answer keeps waiting. */

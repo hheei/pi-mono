@@ -10,7 +10,8 @@ import {
 import { isRecord } from "@hheei/pi-ext-core";
 import { CONTROLLER_PROTOCOL, closeControllerIpc, serveControllerIpc } from "./controller-ipc.js";
 import { beginControllerRole, type ControllerRole, endControllerRole } from "./controller-role.js";
-import piSubagentsExtension, { skillCatalogFromLoaded } from "./extension.js";
+import piSubagentsExtension from "./extension.js";
+import { skillCatalogFromLoaded } from "./parent-session.js";
 import { holdProcessLock, type ProcessLock } from "./process-lock.js";
 
 export type StandaloneControllerFailure = "busy" | "model_unavailable";

@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { open, readdir, readFile, stat } from "node:fs/promises";
+import { open, readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { getAgentDir, SessionManager } from "@earendil-works/pi-coding-agent";
 import { isRecord } from "@hheei/pi-ext-core";
@@ -26,21 +26,6 @@ import {
 	resolvePiInvocation,
 } from "./launch-spec.js";
 import type { SubagentRegistry } from "./registry.js";
-
-/** Reads all JSON entries from a session file on disk. */
-export async function readSessionJsonlEntries(sessionPath: string): Promise<unknown[]> {
-	const raw = await readFile(sessionPath, "utf8");
-	const lines = raw.split("\n").filter((line) => line.trim() !== "");
-	const entries: unknown[] = [];
-	for (const line of lines) {
-		try {
-			entries.push(JSON.parse(line));
-		} catch {
-			// ignore trailing malformed line
-		}
-	}
-	return entries;
-}
 
 /** Bounded read for a session header; the first line holds the whole identity of the file. */
 const HEADER_READ_BYTES = 64 * 1024;
