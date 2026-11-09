@@ -1,5 +1,7 @@
 # pi-subagents V1 Tickets
 
+> 后续状态：用户已在 Codex App（Desktop）正式运行插件。本文件保留当时的任务和验收状态，包括 MCP-R4-05 的未完成记录；当前行为与验收进展以 [MCP 接入规格](../../pi-subagents/mcp.md) 和 [AGENTS-08](../../pi-subagents/unified-api-tickets.md#agents-08进行中) 为准。
+
 下一版 Pi/MCP 统一 API 工作线已独立拆分：[Spec](../../pi-subagents/unified-api-spec.md) / [AGENTS-01～08 Tickets](../../pi-subagents/unified-api-tickets.md)。旧数据迁移明确不做；该工作线状态以独立 tickets 为准，本文件保留既有 V1/MCP R4 任务与验收历史。
 
 本 backlog 实现 [`spec.md`](../../pi-subagents/spec.md)。[`PLAN.md`](PLAN.md) 是核心生命周期设计依据；投递话术、interactive 策略与 widget 投影以 [`PLAN-delivery-presentation.md`](PLAN-delivery-presentation.md) 为准。**当前 Codex MCP 工作线见文末 [MCP R4](#mcp-r4codex-desktop-内嵌-ui当前工作线)**，规格为 [`mcp.md`](../../pi-subagents/mcp.md)。每个 ticket 应形成一个可运行、可验证的 cohesive commit；完成后更新本文件状态。禁止把后续 ticket 的抽象、兼容层或占位实现提前加入。

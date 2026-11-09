@@ -183,13 +183,13 @@
 
 ## AGENTS-08：跨端集成、恢复与实机验收
 
-**Spec**：§8 全部验收。**状态**：[ ]。**依赖**：AGENTS-06、07。**缺口**：真实 Codex Desktop 实机验收未执行（无该环境），按本 ticket 要求保持未完成。
+**Spec**：§8 全部验收。**状态**：[~]（Codex App 已实际使用，专项回归记录继续补齐）。**依赖**：AGENTS-06、07。**实机状态**：用户已在 Codex App 正式运行插件；不再以缺少 Desktop 环境作为阻塞项。
 
 **交付**
 
 - 新格式环境核对 Pi/MCP 输入、身份、状态和输出一致；执行新建→steer→结算→显式重读→stop/恢复。
 - 覆盖并行 agent、同轮 revision、取消/断线、/compact、controller 重启、fork ownership、派发前后 crash 与 uncertain；核对无任务重放。
-- 真实 Codex Desktop 检查卡片、Dashboard、最终输出、继续/停止、主题/宽度/键盘；归档实测版本与截图。无实机访问时保持本 ticket 未完成并记录缺口。
+- 真实 Codex Desktop 回归检查卡片、Dashboard、最终输出、继续/停止、主题/宽度/键盘；专项记录实测版本与截图，按实际覆盖范围更新验收状态。
 - 同步当前文档与本表状态，记录旧格式留档后从空库开始、新环境切换和 client 重连要求；发布另走授权/完整发布门禁。
 
 **验收**
@@ -274,9 +274,11 @@
 
 ### AGENTS-08（进行中）
 
+- 当前实机状态：用户已确认在 Codex App 正式运行本插件。下文保留此前的修复与验证历史；历史记录中的“未验证 Desktop”不代表当前接入尚未运行。
+
 - 已完成的前序证据：`pnpm test`（186 files / 2010 passed，含 Pi 工具契约、MCP stdio、App DOM 与 manager 结算路径）；`pnpm run test:integration`（5 files / 12 passed，真实子进程、锁竞争、CLI 启动与关闭）；`pnpm --filter @hheei/pi-subagents run build`；`pnpm run typecheck`；改动文件 Biome。
 - 已核对：两端口径一致（同一 `delegationView` 投影经 `agents_get` 与 MCP `get` 输出 id/revision/status/hasOutput 与 `progress.runtimeState`）；默认查询不带正文，`includeOutput` 才返回且受 `truncateWithSpill` 上限；旧格式状态库被 `openStateDb` 改名留档、从空库开始且不迁移；工具名无旧别名。
-- 未完成（阻塞项）：真实 Codex Desktop 的卡片/Dashboard/最终输出/继续/停止/主题/宽度/键盘验收与截图归档；真实模型回合驱动的 Pi 端 smoke；controller 重启与断线在真实 Codex 客户端下的核对。以上需要该实机环境，未用 mock 代替。
+- 待补齐的专项回归记录：Codex Desktop 的主题/宽度/键盘等逐项检查与截图归档；真实模型回合驱动的 Pi 端 smoke；controller 重启与断线在真实 Codex 客户端下的专项核对。Codex App 已实际使用，不再列为“无实机环境、未执行”。
 - 实机验收失败原因（commit `e09e133d`）：Codex 桌面端在升级后仍连着**部署前启动的 controller 进程**（同一 workspace 的 socket 与进程锁仍被旧进程持有），新 MCP server 只探测“socket 能连上”就复用它，于是 `delegate` 跑的是旧代码：无 revision、`status: uncertain`、30s 派发超时，App 也拿不到新契约的 `dashboard`。同一 workspace 的旧账本因此还留在旧库里（`revision 0`、6 个 agent）。
   - 修复：`CONTROLLER_PROTOCOL` 随调用面变化递增；binding 记录 `pid` 与 `protocol`；MCP 端连上后先问 `protocol`，不匹配就 `SIGTERM` 旧进程并等它退出，再由本 build 启动自己的 controller（`stopPreviousController`）。旧 binding 没有 `pid` 时明确报错要求重开客户端，而不是猜 pid。
   - 验证：`pnpm exec vitest run packages/pi-subagents/test/controller-lifecycle.test.ts`（7 passed，新增 protocol 探测、旧 controller 被停止、无 pid 时明确报错三个用例）；部署到 macOS 实机后，用真实模型在同一 workspace 走 MCP stdio 调用 `delegate(wait:true)` → `agent-1 (worker) completed · rev 1`，`dashboard` 与两个 App 资源（`ui://hheei/subagents/{task,dashboard}`）均正常返回。

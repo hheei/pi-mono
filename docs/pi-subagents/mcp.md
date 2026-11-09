@@ -2,7 +2,7 @@
 
 统一工具契约见 [Pi 插件与 MCP 统一 Agents API Spec](unified-api-spec.md)：无公共 title/mode，统一 delegate 与 id + revision。实施状态见 [Tickets](unified-api-tickets.md)。本文描述当前 MCP 实现：server 名为 `pi_agents`，工具为 `delegate`、`get`、`stop`、`dashboard`，App-only 为 `list`、`transcript`、`catalog`、`receipts`。
 
-状态（2026-10-27）：R0–R4 的卡片、刷新和 Dashboard 已有包内测试。页面是 `src/mcp/app.html`，样式来自 AgentDock `a0ffc511`（Apache-2.0，文件内有归属）。Codex Desktop 实机验收还没做。
+当前状态：用户已在 Codex App（Desktop）正式运行本插件，MCP 接入已投入实际使用。R0–R4 的卡片、刷新和 Dashboard 已有包内测试。页面是 `src/mcp/app.html`，样式来自 AgentDock `a0ffc511`（Apache-2.0，文件内有归属）。实机记录与专项回归范围见 [AGENTS-08](unified-api-tickets.md#agents-08进行中)。
 
 ## 1. 产品目标
 
@@ -12,7 +12,7 @@ Codex Desktop 配置一个 MCP server，便能创建、复用和管理 Pi subage
 
 1. Codex 为需要实时卡片的工作调用 `delegate({agent:"worker",task:"...",wait:false})`：立即取得 `id` 与 `revision`，关联内嵌 Task Card。
 2. Task Card 呈现 agent 身份、委派状态、runtime 状态、当前工具、持续时间和累计用量；运行过程中更新内容。
-3. 完成后卡片用 `get({id,revision,includeOutput:true})` 读取该次委派的结果；模型同样可显式读取。直接要求模型等待答案时使用 `wait:true`，由原始 MCP 工具调用返回结果。
+3. Output 标签可见且正文尚未取得时，卡片用 `get({id,revision,includeOutput:true})` 按需读取结果；模型同样可显式读取。直接要求模型等待答案时使用 `wait:true`，由原始 MCP 工具调用返回结果。
 4. 卡片展开后可以查看输出、诊断、Transcript 与历史 revision，并向原 agent 发送 `steer` 或停止。
 5. `dashboard` 集中列出多个 agent，进入任意 agent 的详情。
 
@@ -27,9 +27,9 @@ Codex Desktop 配置一个 MCP server，便能创建、复用和管理 Pi subage
 - **工具描述**：`delegate` 的 descriptor 声明 `_meta.ui.resourceUri = "ui://hheei/subagents/task"`。
 - **Dashboard**：`dashboard` 的 descriptor 声明 `_meta.ui.resourceUri = "ui://hheei/subagents/dashboard"`。
 - **资源**：服务器经 `resources/read` 返回 `text/html;profile=mcp-app` HTML；HTML 模板与结果数据分离，可复用、缓存。
-- **结果**：工具的 `content` 给模型提供简明文字，`structuredContent` 提供 `id`、`revision`、`status`、`hasOutput` 与 `progress`；结果正文只在 `includeOutput:true` 时返回，并受既有输出上限约束。实时卡片使用 `wait:false`，普通等待调用默认 `wait:true`。
+- **结果**：工具的 `content` 给模型提供简明文字，`structuredContent` 提供 `id`、`revision`、`status`、`hasOutput` 与 `progress`；`get` 仅在 `includeOutput:true` 时返回正文，`delegate(wait:true)` 自动包含最终结果，两者均受既有输出上限约束。实时卡片使用 `wait:false`，普通等待调用默认 `wait:true`。
 - **交互**：内嵌视图使用 MCP Apps bridge 接收初始 tool result，并通过 `tools/call` 访问 `get`、`list`、`transcript`、`catalog`、`receipts`、`delegate`、`stop`。
-- **资源交付**：发布 package 时把 HTML 模板复制到 `dist/mcp/apps/`；MCP Server 读取该文件并响应资源请求。JavaScript 直接调用 `ui/initialize`、`ui/notifications/initialized`、`tools/call` 等标准 MCP Apps bridge 方法。
+- **资源交付**：发布 package 时把 HTML 模板复制到 `dist/mcp/app.html`；MCP Server 读取该文件并响应资源请求。JavaScript 直接调用 `ui/initialize`、`ui/notifications/initialized`、`tools/call` 等标准 MCP Apps bridge 方法。
 
 Codex 真实读取路径位于 `codex-rs/core/src/mcp_tool_call.rs`：从**tool descriptor** 的 `meta.ui.resourceUri` 生成 `mcp_app_resource_uri`，再进入 App Server 的 `mcpToolCall.mcpAppUi`。首发对每个需要卡片的工具使用 descriptor-level 绑定。
 
@@ -85,8 +85,8 @@ Details ▾ 展开：
 
 组件契约：
 
-- 数据统一来自 `get`（含 `progress.runtimeState`）和现有 manager 状态投影。`onChange` 提供状态失效信号，Settlement 负责最终结算内容。
-- 卡片可见时定期获取最新状态；带推送的 host 使用通知触发刷新。隐藏时停止刷新。
+- 数据统一来自 `get`（含 `progress.runtimeState`）和现有 manager 状态投影，Settlement 负责最终结算内容。
+- 卡片可见时通过 MCP Apps bridge 查询：运行中每 2s、阻塞时每 10s、查询失败后 5s 重试。Task Card 终态停止自动刷新；页面隐藏时暂停，销毁时清理定时器与未完成的 bridge 请求。
 - 当前活动来自 `activeTool`、`summary` 和 `usage`；使用文字阶段，任务拥有确定总量时再展示进度比例。
 - 展开保持原地状态，窄屏单列，宽屏可显示详情；支持明暗模式、键盘和辅助技术。
 - Task Card 和 Dashboard 共用视觉 token、状态组件与读取逻辑。
@@ -108,7 +108,7 @@ Details ▾ 展开：
 | `visibilitychange` / `ui/resource-teardown` | 隐藏时暂停、重新显示时恢复、视图销毁时释放 | 原样沿用 |
 | `task_live.test.mjs` | 针对 task 状态、刷新、结束/退避测试 | 同样对提取的 helper 编写独立 Node/Vitest 纯函数测试 |
 
-**实施入口**：R4 已有 `packages/pi-subagents/src/mcp/views.ts`、Task Card / Dashboard 的 MCP resource 注册和基础测试。验收记录见归档的 [MCP R4 tickets](../archive/pi-subagents/tickets.md)；后续改动从此处继续：将上游 `app.html` 的 compact、theme、bridge、task refresh 部分提取为一个支持 `task` / `dashboard` view 的 `packages/pi-subagents/src/mcp/apps/app.html` 模板，替换现有 `views.ts` 的长内联页面。打包时将模板复制到 `dist/mcp/apps/`；adapter 通过 `readFileSync(new URL(..., import.meta.url))` 加载并注册 `resources/read`。这沿用 AgentDock 的单 HTML 模板模式，前端由宿主 webview 执行。
+**当前实现**：`packages/pi-subagents/src/mcp/app.html` 是支持 `task` / `dashboard` 两种视图的共享模板，`src/mcp/views.ts` 负责读取并替换视图标记；MCP Server 注册工具和 HTML resources。构建时模板复制到 `dist/mcp/app.html`，前端由宿主 webview 执行。移植历史见归档的 [MCP R4 tickets](../archive/pi-subagents/tickets.md)。
 
 **数据适配**：
 
@@ -127,7 +127,7 @@ task.summary                  → receipt.resultText / child.summary
 
 当前 Pi child 的进度以**状态、活动工具、累计 token/turns** 表达。AgentDock 的 `taskProgress(steps)` 是真实步骤序列的视觉化；当 Pi 提供可核实的步骤列表时接入该节点轨迹，初版显示紧凑文字状态。
 
-AgentDock 的刷新值可直接采用：运行中 2000 ms，阻塞 10000 ms，失败重试 5000 ms，单次 RPC 8000 ms；隐藏时取消定时器，终态停止刷新，`generation` 防止旧请求覆盖新 child。卡片 UI 的状态更新与 Pi 子代理计算运行相互独立。
+当前刷新参数：运行中 2000 ms，阻塞 10000 ms，失败重试 5000 ms，单次 RPC 8000 ms；隐藏时取消定时器，Task Card 终态停止刷新，`generation` 防止旧请求覆盖新 child。卡片 UI 的状态更新与 Pi 子代理计算运行相互独立。
 
 **版权来源**：被直接移植的 HTML/CSS/JS 片段源于 `uvwt/agentdock-protocol`（Apache-2.0）。保留上游 attribution、许可证文本/NOTICE（如适用），在新文件注明原文件及 commit，并记录本地修改。最终发布包同时包含对应许可文件。
 
@@ -150,7 +150,7 @@ AgentDock 还把 HTML 组件放在 [agentdock-protocol](https://github.com/uvwt/
 
 ### 2.6 人工输入与 Progress
 
-**Elicitation**：child 遇到阻塞时，以 `elicitation/create` 向用户提出选项或确认问题。响应关联 `childId`、`delegationId`；接受后调用 `manager.send(id, answer, "steer")`。Task Card 也呈现同一 blocked 状态和继续输入入口。
+**当前阻塞处理**：Task Card 呈现 blocked 状态，用户通过继续输入入口调用 `delegate({id,task,wait:false})`。原生 `elicitation/create` 属于后续交互增强，尚未接入当前 MCP Server。
 
 **Progress**：标准 MCP `notifications/progress` 支持工具请求进度；Task Card 主要使用 manager 实时状态与当前工具。Codex 的 `logging_client_handler.rs` 当前会记录标准 progress 通知；TUI 视觉优化放入后续。
 
@@ -176,11 +176,11 @@ Codex Desktop ── MCP stdio ── Adapter
 - **Child 执行**：继续使用原有 `spawn()`、`send(id,task,"steer")`、Pi child bridge、session lease、SQLite mailbox、runtime recovery。
 - **升级**：controller 在同一 workspace 上按 socket 与进程锁共享，因此 MCP 端连上后先用 `protocol` 询问对方的调用面。版本不一致时旧 controller 会被停止，再由当前版本启动自己的实例；binding 未记录 pid 的极旧实例不会猜测 pid，而是要求重开客户端。升级后第一次连接因此可能多花一次 controller 启动时间。
 - **Receipt**：在已有 `state.sqlite` 新增窄表，记录 `parentSessionId`、`delegationId`、`childId`、输入边界、结算状态、文本、用量与时间。
-- **结算路由**：现有 manager 的 `#performAutoReport` 核实回合结束后写 receipt，并通知 MCP waiter；未来人工 Pi attach 继续使用原有 `ParentChannel`。
+- **结算路由**：manager 的 `#performAutoReport` 核实回合结束后写 receipt，唤醒 `waitForReceipt`；`wait:true` 经原始 IPC/MCP 请求返回最终结果，`wait:false` 返回后由 `get` 或卡片读取。Standalone Controller 的 `deliver()` 仅接收报告，不主动转发给 Codex。Pi parent 使用 `ParentChannel` → ext-core `BackgroundDelivery` → `pi.sendMessage` 自动交付，UI 另写 `subagent-info` entry。
 - **恢复**：持久 parent Pi session ID 与 workspace 绑定；controller 重启执行 reconcile，MCP 客户端凭 receipt 读取最新状态。
 - **权限**：worker 使用 Pi 的 model credential、cwd 与工具策略；内嵌 UI 经 MCP bridge 调用工具，controller socket 和内部数据库保存在私有目录。
 
-已通过 `startStandaloneController()` 与真实 headless Pi extension 的 SDK 运行测试。stdio、receipt 和两张 MCP Apps 卡片已有包内测试。Codex Desktop 手动验收仍是后续。
+已通过 `startStandaloneController()` 与真实 headless Pi extension 的 SDK 运行测试。stdio、receipt 和两张 MCP Apps 卡片已有包内测试；用户已在 Codex App 正式运行本插件。实机记录与剩余专项检查见 AGENTS-08。
 
 ## 4. MCP API
 
@@ -229,11 +229,13 @@ Codex Desktop ── MCP stdio ── Adapter
 | R1（实现并测试） | Standalone controller、headless Pi session、workspace ownership、model/skills |
 | R2（实现并测试） | Durable receipt：完成、blocked、空结果、compaction、crash window |
 | R3（bin 已接，Codex CLI 未实测） | Unix socket IPC、`pi-subagents-mcp`、legacy initialize、delegate 等待 receipt |
-| R4（卡片已接，Desktop 未实测） | Compact card、稳定 DOM 刷新、steer/stop/transcript、Dashboard。见 `docs/archive/pi-subagents/tickets.md` MCP-R4-01～04 |
+| R4（已投入 Codex App 实际使用） | Compact card、稳定 DOM 刷新、steer/stop/transcript、Dashboard。历史实现见 `docs/archive/pi-subagents/tickets.md` MCP-R4-01～04，当前验收记录见 AGENTS-08 |
 | R5 | Codex Desktop Elicitation、视觉细节、交互验收 |
 | R6（后续） | Codex TUI、MCP Tasks、认证 Streamable HTTP |
 
-### UI 验收
+### UI 回归检查清单
+
+以下为完整回归范围；已确认的 Codex App 实际使用记录见 AGENTS-08。
 
 - Codex Desktop 使用 `delegate(wait:false)` 即时返回 `id` + `revision` 并在会话内出现 MCP Task Card；对应 `ui://` 资源成功读取和初始化。`wait:true` 独立验证结果直接返回模型。
 - 运行过程中卡片更新 `activeTool`、状态和用量；完成后与 MCP 返回结果相同。
