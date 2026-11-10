@@ -28,7 +28,7 @@
    - [4.6 上下文压缩机制精算 (Threshold Compaction vs Overflow Recovery)](#46-上下文压缩机制精算-threshold-compaction-vs-overflow-recovery)
    - [4.7 Prompt Cache 经济学评估与预热机制 (Cache Warmer)](#47-prompt-cache-经济学评估与预热机制-cache-warmer)
    - [4.8 两阶段会话结算机制 (agent_before_settle vs agent_settled)](#48-两阶段会话结算机制-agent_before_settle-vs-agent_settled)
-5. [核心 API、Hook、方法与事件契约速查表](#5-核心-api-hook-方法与事件契约速查表)
+5. [核心 API、Hook、方法与事件契约速查表](#5-核心-apihook方法与事件契约速查表)
 
 ---
 

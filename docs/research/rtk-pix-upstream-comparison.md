@@ -94,7 +94,7 @@ file + rename。其 default config 同时默认开启 rewrite、binary guard 和
 - 使用已解析 executable path 可降低随后 `PATH` 变化的歧义，但 `which`/`where` 本身仍遵从用户 `PATH`；将 resolved path 和 resolver
   显示/记录给用户，且只在 setting opt-in 后解析。
 - 不注入 `RTK_DB_PATH`。它会在模型可见 command 中新增 shell 语法，并为 RTK history 引入额外文件写入和临时目录 policy；这与
-  “无隐藏 intent”及 `pi-ext-tools` 当前不暴露 host temp path 的规则冲突。[Bash backend](../ext-tools/README.md#bash-backend)
+  “无隐藏 intent”及 `pi-ext-tools` 当前不暴露 host temp path 的规则冲突。[Bash 执行与恢复](../architecture/bash-execution-recovery.md)
 - 不将 rewrite stdout 当 shell text 拼接；它只能完整替换已验证的 string command。任何非零（除 RTK 定义的 no-match）、空 stdout、超时、
   exception 或 cancellation 都保留原 command，最多在 UI 做一次 bounded warning。
 - 不绕过现有 `tool_call` 顺序、Bash timeout、AbortSignal、cwd 或 shell-path setting；RTK lookup 使用 host `pi.exec`，shell

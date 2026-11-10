@@ -1,4 +1,4 @@
-# 观测式记忆扩展 (pi-ext-memory) 架构与持久化配置契约
+# 观测式记忆：架构与持久化
 
 ## 压缩保留尾部的 provider 数据
 
@@ -14,68 +14,23 @@
 - 会话或最近一次压缩后的新增内容必须跨过 Pi 原生切分下限（基于 `findCutPoint` 能够切出非空待摘要消息），内容不足（`session too small`）时不开启空闲倒计时，也不在空闲到期后触发压缩；
 - 仍要求门控开启、非 passive、最近压缩后有新增源条目且记忆投影非空；保留取消、session generation 验证和在途 consolidation 等待。到期计时器不直接在后台静默压缩（避免输入竞态）；`compactAfterTokens` 的独立即时压缩路径继续使用原有门槛。
 
-本文档记录 `@hheei/pi-ext-memory` 的架构边界与持久化配置契约，重点阐述从 Pi 宿主 `settings.json` 迁移至 ext-core 统一传输规范 `ext_settings.json` 的契约变更。
+## 配置边界
 
----
+配置来自 `<agentDir>/ext_settings.json` 与 `<cwd>/.pi/ext_settings.json` 的 `"pi-ext-memory"` section。
+优先级为默认值 → global → project → 环境变量；合并传输由 ext-core 拥有，字段解释由 memory 拥有。
+不读取旧 `settings.json`，不自动迁移；配置参考见 [configuration](../../packages/pi-ext-memory/docs/configuration.md)。
 
-## 1. 背景与目标
-
-在原设计中，扩展配置直接内嵌于 Pi 宿主的主配置文件中：
-- 全局路径：`~/.pi/agent/settings.json` 下的 `"pi-ext-memory"` 对象
-- 项目级路径：`<cwd>/.pi/settings.json` 下的 `"pi-ext-memory"` 对象
-
-然而，在 Pi Monorepo 体系下，所有 concrete extension 的持久化配置统一遵循 ext-core 定义的 `ext_settings.json` 契约，以解耦宿主核心配置与扩展配置。
-
-**本次变更目标：**
-将 `@hheei/pi-ext-memory` 的配置持久化路径全面迁移至 `ext_settings.json`，直接使用 ext-core 规范的全局和项目文件路径。
-
----
-
-## 2. 持久化契约变更
-
-### 2.1 存储路径规范
-
-配置来源统一定位至以下两个层级，使用 ext-core 导出的 `defaultExtensionSettingsPaths(cwd)` 进行解析：
-
-1. **全局配置 (Global)**：
-   - 路径：`<agentDir>/ext_settings.json`（通常为 `~/.pi/agent/ext_settings.json`）
-   - Section Key：`"pi-ext-memory"`
-2. **项目级配置 (Project)**：
-   - 路径：`<cwd>/.pi/ext_settings.json`
-   - Section Key：`"pi-ext-memory"`
-
-### 2.2 优先级合并规则
-
-配置合并按照严格的单向覆盖顺序：
-```
-默认值 (DEFAULTS) -> 全局配置 (global ext_settings.json) -> 项目配置 (project ext_settings.json) -> 环境变量 (env)
-```
-
-### 2.3 零兼容策略 (No Backward Compatibility Shims)
-
-遵循 Monorepo **“Product rule: No hidden intent. No silent routing. No blind automation.”** 与工程规则 **“NEVER add speculative abstractions, extension points, compatibility shims”**：
-- **不保留**对旧 `settings.json` 的 fallback 双读逻辑；
-- **不增加**隐式自动数据迁移代码；
-- 用户需显式将其旧 `settings.json` 配置迁移至 `ext_settings.json` 的 `"pi-ext-memory"` 键下。
-
-### 2.4 异步加载与版本边界
+### 加载与生命周期
 
 配置读取使用 ext-core 的 `readMergedJsonSettingsSection()`，因此 `loadConfig()` 是异步
 函数。Pi 的 `session_start` lifecycle handler 必须等待 session 配置加载完成后才返回；后续
 事件处理器只读取该 session 的配置快照，不在每个事件中重复 I/O。读取使用 lifecycle signal，
 session shutdown 或替换时取消未完成的文件读取，且不写入旧 session 的 runtime 状态。
 
-本扩展的最低 Pi 版本为 `0.87.0`。worker 使用 Pi 的 `ModelRegistry.streamSimple` 组合流，
-不再保留 `getRegisteredProviderConfig` 或 `@earendil-works/pi-ai/compat` fallback。
+worker 使用 Pi 的 `ModelRegistry.streamSimple` 和宿主凭据解析，不保留旧 provider compatibility fallback。
+最低兼容版本以 package manifest 为准，运行时互操作类型以源码声明为准。
 
-凭据解析与 worker 流共用同一个 host registry，因此 `runtime.ts` 的 `ModelRegistryLike` 直接
-用 facade 自己的签名声明（`ModelRegistry["getApiKeyAndHeaders"]` 等），只把成员设为 optional，
-让无凭据的测试替身可以省略。这样 `ExtensionContext` 能结构化满足 `ConsolidationCtx`，host
-context 不再需要 `as unknown as` 转换；`ResolveResult.model` 与 agent 的 `headers` 分别沿用
-pi-ai 的 `Model<Api>` 与 `ProviderHeaders`，`ModelRegistry.getApiKeyAndHeaders` 的
-`ResolvedRequestAuth` 以 `ResolvedAuth` 导出供调用方与测试引用。
-
-### 2.5 会话门控条目 (`om.gate`)
+## 会话门控 (`om.gate`)
 
 `/om on` / `/om off` 通过 `pi.appendEntry("om.gate", { enabled })` 写入当前分支，
 因此门控状态是**派生值**而非缓存标志：读取方调用 `latestGateEnabled(branch)`，取分支上最新
@@ -97,32 +52,7 @@ generation 与 lifecycle signal 自行收敛），只阻止后续触发与新的
 
 ---
 
-## 3. 配置格式参考
-
-在 `ext_settings.json` 中，配置组织在顶层的 `"pi-ext-memory"` 键下：
-
-```json
-{
-  "pi-ext-memory": {
-    "model": {
-      "provider": "anthropic",
-      "id": "claude-3-7-sonnet-latest",
-      "thinking": "low"
-    },
-    "observeAfterTokens": 32000,
-    "reflectAfterTokens": 48000,
-    "compactAfterTokens": 80000,
-    "compactAfterTokensMode": "calibrated",
-    "observationsPoolMaxTokens": 20000,
-    "observationsPoolTargetTokens": 10000,
-    "memoryMaxTokens": 30000,
-    "passive": false,
-    "debugLog": false
-  }
-}
-```
-
-### 3.1 记忆预算（memory budget）
+## 记忆预算
 
 `memoryMaxTokens` 是可见记忆的硬上限（tokens）。未设置时派生为
 `min(floor(effective trigger × 0.5), floor(contextWindow × 0.1))`，且不低于 `4000`，
@@ -150,7 +80,7 @@ trimmedObservations, trimmedReflections }` 写入 compaction 条目（`version` 
 回收按 rank 逐条累加渲染 tokens，直到池子进入目标（而不是按平均行长估算条数），
 因此最终剩余量一定 ≤ 目标。
 
-**观测时间戳权威（Phase 4）**：观测的 `timestamp` 不再由模型书写，而是由 `runObserverStage`
+**观测时间戳**：观测的 `timestamp` 不再由模型书写，而是由 `runObserverStage`
 从该观测引用的 `sourceEntryIds` 派生：取被引用 entry 中**最早**的本地分钟时间（`YYYY-MM-DD HH:MM`），
 无可用引用时退化为 chunk 内最后一条有效时间、再退化为记录时刻。渲染 summary 时观测按时间稳定排序
 （同一分钟保持账本插入序），前言承诺的"时间顺序 + 最新者代表最新状态"因此成立。旧条目不做迁移，
@@ -176,12 +106,18 @@ trimmedObservations, trimmedReflections }` 写入 compaction 条目（`version` 
 
 ---
 
-## 4. Hindsight 原生 MCP 契约
+## 压缩检查点与增量折叠
 
-Hindsight 工具由 Pi host 通过 session-scoped MCP 注册、发现与执行，不再由 memory 定义 schema 或注册旧 hindsight_* 名称。常用记忆工具 direct，其余工具 deferred；工具集合与 authoring / 运维能力由服务端 allowlist 决定。未来服务开放工具后无需复制客户端注册。
+`pi-ext-memory` 的 [compaction-checkpoint.ts](../../packages/pi-ext-memory/src/session-ledger/compaction-checkpoint.ts) 管理检查点去重：
 
-memory 只负责 bank 解析、自动 recall、transcript 写回与本地诊断。使用单 bank endpoint；保留已有显式 bank，不自动迁移数据。共享 bank 只保证连接范围，不保证仓库隔离，SDK 自动写回仍可附带 repo tags。
+- compaction 的系统消息与当前分支祖先检查点等价时，磁盘保存 `checkpointEntryId`，省略重复的 `systemMessage`；内存恢复为同一系统消息引用。
+- 加载或重建索引时恢复引用；fork/rewrite 若移除了被引用祖先，写出完整系统消息并移除引用，使导出文件能独立恢复。
+- 当前实现通过带引用计数的 SessionManager prototype patch 接入；最后一个 owner 清理时恢复原方法。这是现有互操作边界，不代表宿主已提供公开的增量历史 API。
 
-Pi host 拥有连接、取消、重连、权限管线与完整结果；memory 自己注册 MCP 与本地 recall 的 renderer，ext-core 只提供纯 `ToolPresentation` 契约。session 清理撤销 extension 注册，不撤销文件配置。子 agent 的 child bridge 阻止保留名称 mcp__hindsight__ 下的调用，包括嵌套与未来新增工具。
+[foldLedger](../../packages/pi-ext-memory/src/session-ledger/fold.ts) 接受同分支的 base snapshot 与起点；不匹配时不能沿用旧分支快照。
+具体数据形状与折叠算法在源码旁维护。
 
-具体配置、清理、缓存和 UI 不变量见 [Hindsight 原生 MCP 集成](hindsight-mcp.md)。
+## Hindsight 原生 MCP
+
+memory 拥有 bank 解析、自动 recall、transcript 写回与本地诊断；连接与工具执行由 Pi host 的原生 MCP 管理。
+注册、取消、清理、子 agent 限制及缓存行为统一见 [Hindsight 原生 MCP 集成](hindsight-mcp.md)。

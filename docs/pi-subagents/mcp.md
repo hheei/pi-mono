@@ -2,7 +2,7 @@
 
 统一工具契约见 [Pi 插件与 MCP 统一 Agents API Spec](unified-api-spec.md)：无公共 title/mode，统一 delegate 与 id + revision。实施状态见 [Tickets](unified-api-tickets.md)。本文描述当前 MCP 实现：server 名为 `pi_agents`，工具为 `delegate`、`get`、`stop`、`dashboard`，App-only 为 `list`、`transcript`、`catalog`、`receipts`。
 
-当前状态：用户已在 Codex App（Desktop）正式运行本插件，MCP 接入已投入实际使用。R0–R4 的卡片、刷新和 Dashboard 已有包内测试。页面是 `src/mcp/app.html`，样式来自 AgentDock `a0ffc511`（Apache-2.0，文件内有归属）。实机记录与专项回归范围见 [AGENTS-08](unified-api-tickets.md#agents-08进行中)。
+当前状态：用户已在 Codex App（Desktop）正式运行本插件，MCP 接入已投入实际使用。R0–R4 的卡片、刷新和 Dashboard 已有包内测试。页面是 `src/mcp/app.html`，样式来自 AgentDock `a0ffc511`（Apache-2.0，文件内有归属）。实机记录与专项回归范围见 [AGENTS-08](unified-api-tickets.md#agents-08跨端集成恢复与实机验收)。
 
 ## 1. 产品目标
 

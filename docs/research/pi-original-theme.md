@@ -249,26 +249,6 @@ Footer 是低優先級資訊：
 - 不讓字級承擔所有階層；優先使用色彩角色、粗體、italic、空白。
 - 狹窄終端必須 truncate/wrap，不能讓內容突破寬度。
 
-## 6. 對本專案的落地要求
+## 本仓库规范
 
-1. 先建立一個共用 semantic theme adapter，所有 concrete extension UI 只使用 token，不直接寫 hex。
-2. 先統一 token 命名與使用規則，再調整各模組 layout；不要一邊改元件一邊新增顏色。
-3. 所有 panel 先判斷它是 message、tool、selector、editor、footer 還是 status；只能選一個主角色。
-4. panel 的背景只允許對應到 user/custom/tool/selected 四類語義。
-5. 選中 row 一律採用 accent + `→ `；目前值可加 success `✓`，不要每個 row 使用不同色。
-6. description/hint/footer 統一落到 dim；metadata/tool output 統一落到 muted。
-7. error/warning/success 只在狀態發生時出現，不能當一般品牌色。
-8. 所有自訂元件都要支援 theme reload/invalidate；不要把舊 theme 的 ANSI 結果永久 bake 在 component tree。
-9. 任何新的色彩 token 必須先說明其語義與使用邊界；若只是另一個元件需要不同色，優先檢查是否應重用既有 token。
-
-## 7. 快速檢查表
-
-- 這個顏色是在表達語義，還是在補救 layout？
-- 這個背景是否真的代表 message/tool/selection 狀態？
-- 選中態是否仍可只靠箭頭 + accent 理解？
-- 正文是否仍是最高頻、最穩定的顏色？
-- muted 與 dim 是否有清楚的優先級差異？
-- error/warning 是否只在需要注意時出現？
-- 是否出現巢狀卡片、過多 border、過多 badge 或多套 accent？
-- 窄 terminal 下是否能 wrap/truncate？
-- theme hot reload 後是否所有已 render 元件都更新？
+本文保留上游主题的调查依据。当前 UI/TUI 约束统一见 [DESIGN.md](../../DESIGN.md)，不在研究文档维护另一份落地规则或检查表。
