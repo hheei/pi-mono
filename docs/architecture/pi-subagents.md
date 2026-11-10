@@ -2,8 +2,7 @@
 
 `@hheei/pi-subagents` is the concrete extension for independent, reconnectable Pi
 child sessions. Live contract: [`docs/pi-subagents/spec.md`](../pi-subagents/spec.md).
-Design sources, archived under [`docs/archive/pi-subagents/`](../archive/pi-subagents/): `PLAN.md`,
-`PLAN-delivery-presentation.md`, and `PLAN-panel-bridge.md`.
+工具契约见 [统一 Agents API](../pi-subagents/unified-api-spec.md)，后续重设计见 [待办](../TODO.md)。
 
 Ownership:
 

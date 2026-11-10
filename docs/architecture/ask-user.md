@@ -91,8 +91,9 @@ execute(params, ctx)
   ext-core `openTuiSurface` 的 `blocked: { kind: "question", message: "Waiting for user response" }`
   上报等待状态，宿主据此写入 OSC 7501 程序状态（回退对话框由宿主自身上报）；本包不再发布
   私有事件。取消后宿主若仍返回答案，`execute` 以 signal 为准丢弃它。
-- **跨仓契约**：dialogs 的哨兵字符串与 placeholder 是 paseo 的匹配依据，见
-  [`docs/plans/pi-ask-user-integration-audit.md`](../plans/pi-ask-user-integration-audit.md) §6。
+- **跨仓契约**：dialogs 的自由输入哨兵 `✏️ Type custom response...` 与 placeholder
+  `Type your answer...` 是 paseo 的匹配依据，修改前需同步消费者。实际定义见
+  [constants.ts](../../packages/pi-ask-user/src/constants.ts) 与 [dialogs.ts](../../packages/pi-ask-user/src/dialogs.ts)。
 - **键位语义一处**：`digitKey` 属于数字跳转，列表自己不再解析按键字符串。
 - **批量入口有且只有一种形状**：`questions` ≥2 条走批量；1 条在 `tool.ts` 解开成单问（模型常把
   单问包进数组），0 条或 >4 条在打开 UI 前报错并说明怎么改。`questions` 与顶层

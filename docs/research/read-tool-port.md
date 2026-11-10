@@ -12,7 +12,7 @@
 
 | 对象 | 本地一手来源 | 固定上游来源 |
 | --- | --- | --- |
-| Pix `pix-read` | `references/pix-mono/packages/pix-read/src/read.ts` | [pix-mono@2d308c9：pix-read/read.ts](https://github.com/xynogen/pix-mono/blob/2d308c9f5252460c8c26515098af501bd3be8275/packages/pix-read/src/read.ts) |
+| Pix `pix-read` | 上游 `packages/pix-read/src/read.ts` | [pix-mono@2d308c9：pix-read/read.ts](https://github.com/xynogen/pix-mono/blob/2d308c9f5252460c8c26515098af501bd3be8275/packages/pix-read/src/read.ts) |
 | Pi host `0.84.0` | `node_modules/@earendil-works/pi-coding-agent/dist/core/tools/read.js` | [pi v0.84.0：packages/coding-agent/src/core/tools/read.ts](https://github.com/earendil-works/pi/blob/v0.84.0/packages/coding-agent/src/core/tools/read.ts) |
 | 当前扩展 | `packages/pi-ext-tools/src/read.ts` | 本仓库工作树 |
 

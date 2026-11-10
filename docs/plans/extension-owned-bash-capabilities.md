@@ -140,7 +140,7 @@ Reference: `can1357/oh-my-pi@01c1f91ff529c6af3fc27724a8ba429d83d41aed`.
 | `exec/bash-executor.ts` | Pure command/argument helpers only if a feature needs them | Persistent Brush Shell, minimizer, snapshot, direnv, OMP settings, output/artifact orchestration. |
 
 Copied Rust/TypeScript must retain MIT attribution, exact revision, source list and dependency notices in
-`references/README.md` and `packages/pi-ext-tools/THIRD_PARTY_NOTICES.md`. No upstream snapshot belongs
+the owning package's third-party notices. No upstream snapshot belongs
 under `packages/`.
 
 ## Implementation phases

@@ -81,7 +81,7 @@ elpa  v3.1.4 (2026-09-23)  ──────────────►  local 
 - 所有扩展的 `setStatus` **合并到同一行**（不是每个 key 占一行），按 key 字母序 `localeCompare` 排序，以单个空格连接；无 status 时该行**完全不输出**（零占位是原生行为）。
 - 每项先 `sanitizeStatusText`（`\r\n\t` → 空格、折叠连续空格、trim），整行再 `truncateToWidth(width, dim "...")`。
 
-结论：原生路径上**不存在**左右对齐、优先级或按项裁剪的位置；core 要提供这些能力就必须换 transport。这与 `DESIGN.md:108`（Todo 改由 `pi-ext-core` Footer Compositor 统管）和 `docs/architecture/tui.md:59-70` 的既有计划一致，具体方案与取舍见 **`docs/plans/footer-rail-compositor.md`**。
+结论：原生路径上**不存在**左右对齐、优先级或按项裁剪的位置；core 要提供这些能力就必须换 transport。这是调研时的限制；当前 Todo 使用原生 setStatus，未引入 Footer Compositor，见 [Todo 契约](../todo/README.md)。
 
 ### 2.2 单行 worker widget（amos）
 
@@ -269,4 +269,4 @@ grep -rn "setStatus\|setWidget" packages/pi-ext-memory/src     # 无输出 = 没
 
 - amos：`src/ui/status-controller.ts`、`src/ui/timeline.ts`、`src/ledger/render.ts`、`src/memory/index-render.ts`、`src/spawn/{launch,runs}.ts`、`agent/{index,cost}.ts`、`src/commands/*.ts`、`src/config.ts`、`src/index.ts`、`PLAN.md`、`README.md`、`tests/status-controller.test.ts`
 - local：`src/index.ts`、`src/runtime.ts`、`src/config.ts`、`src/commands/{status,view}.ts`、`src/hooks/consolidation-trigger.ts`、`src/hooks/compaction-hook.ts`、`src/session-ledger/render-summary.ts`、`src/agents/worker-stream.ts`、`README.md`
-- 宿主契约：`@earendil-works/pi-ai` `dist/types.d.ts`（`Usage.cost.total`）；footer `setStatus` 契约见 `docs/plans/todo-ui-ux-optimization.md` §2.1
+- 宿主契约：`@earendil-works/pi-ai` `dist/types.d.ts`（`Usage.cost.total`）；footer `setStatus` 契约见 `docs/todo/README.md`

@@ -1,6 +1,6 @@
 # Apply Patch 结果架构
 
-> 状态：已实现。本文定义 `pi-apply-patch` 的 Codex V4A `apply_patch` 结果、模型信息和 TUI 合约；当前运行时边界见 [ext-tools README](../ext-tools/README.md)，术语以仓库根目录 [CONTEXT.md](../../CONTEXT.md) 为准。逐 path Publish 见 [ADR-0018](../adr/0018-apply-patch-per-path-publish.md)。
+> 状态：已实现。本文定义 `pi-apply-patch` 的 Codex V4A `apply_patch` 结果、模型信息、逐 path 发布与 TUI 契约；安装和功能入口见 [pi-apply-patch README](../../packages/pi-apply-patch/README.md)。
 
 ## Contract
 

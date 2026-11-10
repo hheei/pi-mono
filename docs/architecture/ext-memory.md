@@ -138,7 +138,7 @@ ledger 中并可用 `om_recall_evidence` 按 id 取回。
 每次 compaction 把 `details.budget = { maxTokens, renderedTokens, tailTokens, softLimit,
 trimmedObservations, trimmedReflections }` 写入 compaction 条目（`version` 仍为 1，
 旧读取方忽略该字段），`/om status` 的 `── Memory budget ──` 段展示最新一次渲染的
-预算、实耗、裁剪行数与 retained tail。设计见 `docs/plans/pi-ext-memory-memory-budget.md`。
+预算、实耗、裁剪行数与 retained tail。
 
 **池上限（enforcer）**：渲染裁剪只约束一次 summary，账本本身由 consolidation 流水线的
 最后一个**无模型**阶段收敛——活跃记忆超过 `budgetCap × 1.5` 时，把非 critical 观测回收到

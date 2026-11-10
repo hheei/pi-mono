@@ -16,7 +16,6 @@ Start with the section that matches your question, not with the whole tree.
 - [Extension development](development/extension-development.md): feature workflow, package conventions, and focused verification.
 - [Local Pi development](development/pi-dev.md): incrementally build and load a fixed local extension set while retaining the default Pi profile.
 - [pi-ext-core development](development/pi-ext-core.md): ext-core and consumer-specific development rules.
-- [Advisor core conversation](development/advisor-core-conversation.md): implementation record for the advisor conversation path.
 - [Pi TUI design](../DESIGN.md): required specification for UI and UX work.
 
 ## Architecture
@@ -26,9 +25,8 @@ Package and lifecycle boundaries:
 - [Extension reference architecture](architecture/extension-reference.md): target package layout, public API, lifecycle, concurrency, and test boundaries.
 - [Tool packages](architecture/tool-packages.md): how the tool extensions split into separate packages.
 - [Tool Search ownership](architecture/tool-search.md): which package owns discovery and deferred activation.
-- [pi-ext-core](architecture/pi-ext-core.md): ext-core's proposal, public API, and concurrency rules.
+- [pi-ext-core](architecture/pi-ext-core.md): ext-core ownership, lifecycle, and concurrency rules; API details live beside the source.
 - [Loadout architecture](architecture/pi-loadout.md): tool registration, activation policy, Settings host, and Extension page router boundaries.
-- [Loadout retirement](architecture/loadout.md): what the native mechanism replaced.
 - [Background task contracts](architecture/background-tasks.md): `bg_bash_*` / `agents_*` ownership, deferred discovery, and BackgroundDelivery batching.
 - [Test runtime](architecture/testing.md): default vs integration entry points and deterministic vs bounded readiness coordination.
 
@@ -59,7 +57,6 @@ Memory:
 Subagents:
 
 - [Subagent extension architecture](architecture/pi-subagents.md): independent reconnectable child sessions, host workspace targeting, and the sqlite ledger.
-- [Removed in-process subagent coordinator](architecture/subagents.md): why `startSubagent` is gone and where its work lives now.
 
 Pi internals (reference, not contract):
 
@@ -75,7 +72,7 @@ Behaviour that must hold, per package:
 - `pi-subagents`:
   - [Runtime contract](pi-subagents/spec.md): identity, ownership, data flow, tools, persistence, mailbox protocol, lifecycle, host contract, failure semantics.
   - [Scope and roadmap](pi-subagents/roadmap.md): user goals, explicit non-goals, definition of done, and implementation order.
-  - [Unified Agents API spec](pi-subagents/unified-api-spec.md) with [plan](pi-subagents/unified-api-plan.md), [review](pi-subagents/unified-api-review.md), and [tickets](pi-subagents/unified-api-tickets.md).
+  - [Unified Agents API spec](pi-subagents/unified-api-spec.md) with [remaining implementation and acceptance work](pi-subagents/unified-api-tickets.md).
   - [MCP and Codex Desktop UI](pi-subagents/mcp.md): inline task cards, dashboard, delegation receipts, and transport integration.
 - [Response telemetry](status/response-telemetry.md): what the status line reports.
 - [Settings](settings/README.md): the extension settings surface.
@@ -84,10 +81,6 @@ Behaviour that must hold, per package:
 - [Auto title](auto-title/README.md): generated session titles.
 - [Dollar skill](dollar-skill/README.md): `$skill` suggestions.
 - [pi-optimizer](optimizer/README.md): T2S, Caveman/Ponytail prompts, optional RTK, and the unified settings entry.
-
-## Decisions
-
-- [ADRs](adr/): accepted decisions, one file each. ADRs are historical records; a superseded ADR stays in place and is marked by the decision that replaced it.
 
 ## Research
 
@@ -107,27 +100,25 @@ READMEs, or specifications.
 - [Pix Pretty port](research/pix-pretty-port.md): the port study.
 - [Original Pi theme analysis](research/pi-original-theme.md): research used to derive the Pi TUI design.
 
-## Plans
+## Pending Work
 
-[`plans/`](plans/README.md) holds design records that explain why a shape was chosen. They are
-historical background, not the source of current behaviour.
+- [Repository TODO](TODO.md): package removal and redesign work awaiting a separate implementation scope.
+- [Open plans](plans/README.md): incomplete proposals and acceptance work, not a description of current behavior.
 
-## Archive
-
-[`archive/`](archive/README.md) holds documents that describe something that no longer exists:
-superseded designs, completed task backlogs, and research for removed features.
+Completed or superseded plans, ADRs, and archived implementation records are removed.
+Current contracts belong in the owning architecture guide, specification, or source.
 
 ## Source Of Truth
 
 Use each source for the question it owns:
 
 - Current implementation and observed behavior: source code and focused tests.
-- Required UI/UX behavior: [DESIGN.md](../DESIGN.md).
+- Shared UI/UX rules: [DESIGN.md](../DESIGN.md); feature behavior belongs in the owning specification.
 - Repository engineering rules: [AGENTS.md](../AGENTS.md) and [DESIGN_TS.md](../DESIGN_TS.md).
-- Shared vocabulary: [GLOSSARY.md](../GLOSSARY.md) for module and domain terms, [CONTEXT.md](../CONTEXT.md) for cross-package tool contracts.
+- Module and tool terminology: the owning package's API and specification.
 - Installation and compatibility: package manifests and package READMEs.
-- Intended boundaries and agreed decisions: current architecture guides, specifications, and ADRs.
-- Background evidence: current research documents and plans.
+- Intended boundaries and agreed decisions: current architecture guides and specifications.
+- Background evidence: research documents; open plans describe work that is still pending.
 
 When implementation and a required contract disagree, record the discrepancy and
 resolve it explicitly. Existing code does not automatically override an agreed specification.

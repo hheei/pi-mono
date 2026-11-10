@@ -16,11 +16,13 @@
 
 ## Pix Pretty 实际边界
 
+以下 `pix-mono/` 路径相对于上游 [xynogen/pix-mono](https://github.com/xynogen/pix-mono)，记录调研时的文件与行号，不依赖本仓库中的 checkout。
+
 `pix-pretty` 不是单一 Pi extension，而是供多个 Pix concrete package 导入的库。其默认 export 仅清理高亮缓存、初始化全局 icon mode、注册两个 FFF 命令；工具注册和渲染位于其它 Pix 包。`package.json` 还直接依赖 `@xynogen/pix-runtime`、`cli-highlight`、FFF `0.5.2` 和 `diff`。这与 `pi-ext-tools` 的单一 canonical catalog owner 不同。
 
-- 默认 extension：`references/pix-mono/packages/pix-pretty/src/index.ts:11`。
-- 依赖声明：`references/pix-mono/packages/pix-pretty/package.json:61`。
-- 跨 Pix 包的直接 imports 清单可由 source imports 验证，例如 read、edit、write：`references/pix-mono/packages/pix-read/src/read.ts:6`、`references/pix-mono/packages/pix-edit/src/edit.ts:8`、`references/pix-mono/packages/pix-write/src/write.ts:8`。
+- 默认 extension：`pix-mono/packages/pix-pretty/src/index.ts:11`。
+- 依赖声明：`pix-mono/packages/pix-pretty/package.json:61`。
+- 跨 Pix 包的直接 imports 清单可由 source imports 验证，例如 read、edit、write：`pix-mono/packages/pix-read/src/read.ts:6`、`pix-mono/packages/pix-edit/src/edit.ts:8`、`pix-mono/packages/pix-write/src/write.ts:8`。
 
 Pix 可分为以下功能切片：
 
@@ -37,13 +39,13 @@ Pix 可分为以下功能切片：
 
 证据：
 
-- Pix read 结果 details 与异步 renderer：`references/pix-mono/packages/pix-read/src/read.ts:71`、`:127`、`:192`。
-- Pix edit 的 execute 后 details 和 renderer resize invalidator：`references/pix-mono/packages/pix-edit/src/edit.ts:116`、`:169`、`:234`。
-- Pix write 的旧内容快照、details 与 preview：`references/pix-mono/packages/pix-write/src/write.ts:42`、`:71`、`:104`、`:170`。
-- Pix file/highlight/tree/batch functions：`references/pix-mono/packages/pix-pretty/src/renderers.ts:14`、`:53`、`:78`；高亮 cache 与 fallback：`references/pix-mono/packages/pix-pretty/src/highlight.ts:120`、`:135`。
-- Pix FFF module state、初始化和 destroy：`references/pix-mono/packages/pix-pretty/src/fff.ts:7`、`:34`、`:54`；Pix grep 负责 session hook：`references/pix-mono/packages/pix-grep/src/extension.ts:36`、`:65`、`:77`。
+- Pix read 结果 details 与异步 renderer：`pix-mono/packages/pix-read/src/read.ts:71`、`:127`、`:192`。
+- Pix edit 的 execute 后 details 和 renderer resize invalidator：`pix-mono/packages/pix-edit/src/edit.ts:116`、`:169`、`:234`。
+- Pix write 的旧内容快照、details 与 preview：`pix-mono/packages/pix-write/src/write.ts:42`、`:71`、`:104`、`:170`。
+- Pix file/highlight/tree/batch functions：`pix-mono/packages/pix-pretty/src/renderers.ts:14`、`:53`、`:78`；高亮 cache 与 fallback：`pix-mono/packages/pix-pretty/src/highlight.ts:120`、`:135`。
+- Pix FFF module state、初始化和 destroy：`pix-mono/packages/pix-pretty/src/fff.ts:7`、`:34`、`:54`；Pix grep 负责 session hook：`pix-mono/packages/pix-grep/src/extension.ts:36`、`:65`、`:77`。
 - 当前 FFF lifecycle：`packages/pi-ext-tools/src/fff/lifecycle.ts:54`、`:80`、`:100`；当前 FFF commands：`packages/pi-ext-tools/src/fff/register-commands.ts:10`。
-- Pix icon 的 mutable global mode/listeners：`references/pix-mono/packages/pix-pretty/src/icon-catalog.ts:119`、`:133`、`:143`；其 `pix-runtime` config binding：`references/pix-mono/packages/pix-pretty/src/icon-persist.ts:10`、`:39`。
+- Pix icon 的 mutable global mode/listeners：`pix-mono/packages/pix-pretty/src/icon-catalog.ts:119`、`:133`、`:143`；其 `pix-runtime` config binding：`pix-mono/packages/pix-pretty/src/icon-persist.ts:10`、`:39`。
 
 ## Pi Host API 对照
 
@@ -77,7 +79,7 @@ Pi 0.84.0 `ToolDefinition` 已公开 `execute(signal, onUpdate, ctx)`、`renderS
 4. **TUI 不可用和焦点。** Pix overlay 直接调用 custom component；必须 guard `ctx.mode === "tui"`，传递 session abort signal，并让 surface close 时释放 timer/listener。Pi UI API 的 dialog 能力并不等于 JSON/print 下存在 terminal surface。
 5. **模型内容不变。** renderer 是展示层。任何视觉增强不得截断或重写 `result.content`；大结果的恢复路径应保留在现有 output/details contract。
 
-来源：Pix highlight dependency/fallback：`references/pix-mono/packages/pix-pretty/src/highlight.ts:1`、`:135`；Pix global resize listener：`references/pix-mono/packages/pix-pretty/src/resize.ts:5`、`:13`；Pi host dependencies：`node_modules/@earendil-works/pi-coding-agent/package.json:45`；目标 direct dependencies：`packages/pi-ext-tools/package.json:46`。
+来源：Pix highlight dependency/fallback：`pix-mono/packages/pix-pretty/src/highlight.ts:1`、`:135`；Pix global resize listener：`pix-mono/packages/pix-pretty/src/resize.ts:5`、`:13`；Pi host dependencies：`node_modules/@earendil-works/pi-coding-agent/package.json:45`；目标 direct dependencies：`packages/pi-ext-tools/package.json:46`。
 
 ## 最小架构与验证
 

@@ -1,6 +1,6 @@
 # 统一 Grep 架构
 
-> 状态：已实现。本文记录 `pi-ext-tools` 的 grep 合约；当前运行时边界见 [ext-tools README](../ext-tools/README.md)。术语以仓库根目录 [CONTEXT.md](../../CONTEXT.md) 为准。
+> 状态：已实现。本文记录 `pi-ext-tools` 的 grep 合约；当前运行时边界见 [ext-tools README](../ext-tools/README.md)。
 
 ## 目标
 

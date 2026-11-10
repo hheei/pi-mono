@@ -2,7 +2,7 @@
 
 > 日期：2026-08-14  
 > 范围：为 `@hheei/pi-ext-tools` 的 `bash` 评估一个**显式 opt-in** 的 RTK 命令改写；不构成实现规格，不改变当前行为。  
-> 本地 Pix 基线：`references/repos/pix-mono`，commit `1ca2d05aec5fdba679c6b3ac7b7b57822962c205`（`origin`：`xynogen/pix-mono`）。  
+> Pix 基线：[xynogen/pix-mono@1ca2d05](https://github.com/xynogen/pix-mono/tree/1ca2d05aec5fdba679c6b3ac7b7b57822962c205)。
 > 上游 RTK 扩展基线：`MasuRii/pi-rtk-optimizer`，commit [`d155d253`](https://github.com/MasuRii/pi-rtk-optimizer/commit/d155d253cb2f1358e34e717d47a82ebccb08cb8e)。本报告只使用这两个源码树和 GitHub API/raw 内容。
 
 ## 结论
@@ -24,11 +24,11 @@ config modal、全局 metrics 或 renderer 改写。这样保留现有 Bash 的�
 | 默认/配置 | `pix-runtime.optimizer.rtk` 默认 `on`，由 `/optimizer` 和 `~/.pi/agent/pix.json` 持久化。 | extension 私有 `config.json` 默认 `enabled: true`、`mode: rewrite`，并注册 `/rtk` 配置 UI。 | “optional”要求本功能默认 `off`；放在已有 `pi-ext-tools` settings，不新增 command、文件或跨包 config。 |
 
 **Pix 证据。** `rtk.ts` 在 `before_agent_start` prepend prompt、在 `tool_call` 原地写 `event.input.command`；`rewriteChain()`
-仅理解少量 shell operator，且仅对 `RTK_COMMANDS` 改写。[本地 Pix RTK 源码](../../references/repos/pix-mono/packages/pix-optimizer/src/rtk.ts)
-[`#L75-L86`](../../references/repos/pix-mono/packages/pix-optimizer/src/rtk.ts#L75-L86)
-[`#L93-L227`](../../references/repos/pix-mono/packages/pix-optimizer/src/rtk.ts#L93-L227)
-[`#L260-L347`](../../references/repos/pix-mono/packages/pix-optimizer/src/rtk.ts#L260-L347)。其 runtime section 默认值为
-`rtk: "on"`。[本地 Pix optimizer section](../../references/repos/pix-mono/packages/pix-runtime/src/sections/optimizer.ts#L5-L34)。
+仅理解少量 shell operator，且仅对 `RTK_COMMANDS` 改写。[Pix RTK 源码](https://github.com/xynogen/pix-mono/blob/1ca2d05aec5fdba679c6b3ac7b7b57822962c205/packages/pix-optimizer/src/rtk.ts)
+[`#L75-L86`](https://github.com/xynogen/pix-mono/blob/1ca2d05aec5fdba679c6b3ac7b7b57822962c205/packages/pix-optimizer/src/rtk.ts#L75-L86)
+[`#L93-L227`](https://github.com/xynogen/pix-mono/blob/1ca2d05aec5fdba679c6b3ac7b7b57822962c205/packages/pix-optimizer/src/rtk.ts#L93-L227)
+[`#L260-L347`](https://github.com/xynogen/pix-mono/blob/1ca2d05aec5fdba679c6b3ac7b7b57822962c205/packages/pix-optimizer/src/rtk.ts#L260-L347)。其 runtime section 默认值为
+`rtk: "on"`。[Pix optimizer section](https://github.com/xynogen/pix-mono/blob/1ca2d05aec5fdba679c6b3ac7b7b57822962c205/packages/pix-runtime/src/sections/optimizer.ts#L5-L34)。
 
 **上游证据。** 上游先跳过空命令和已有 `rtk` 前缀，再执行已解析的 `rtk rewrite`；exit `0`/`3` 使用非空且不同的 stdout，
 `1` 表示无匹配，`2` 或其他状态保留原命令并返回 warning。

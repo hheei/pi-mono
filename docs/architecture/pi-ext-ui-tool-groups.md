@@ -1,6 +1,6 @@
 # pi-ext-ui 连续活动组 Spec
 
-状态：已实现（tickets 01–06、10、04、05、12 与 thinking run 粒度）。本文仍是行为与验收依据；实现偏差与已知缺口见文末“实现记录”。历史讨论见 [PLAN](../plans/pi-ext-ui-collapse-views.md)。渲染修正批次 [rendering tickets](../plans/pi-ext-ui-rendering-tickets/README.md) 中 00 已定稿；01–06、10、04、05、12 已落地；07、08 未实现，09 的未知工具解析事实仍阻塞。
+状态：本文定义当前行为与验收依据。前序渲染实现保留待验收状态；剩余实机验证和刷新路径审计见 [未完成 tickets](../plans/pi-ext-ui-rendering-tickets/README.md)。
 
 已实现的公共契约：`@hheei/pi-ext-core` 的 `ToolPresentation.children`（`ToolPresentationChild`：id、title、summary、status、durationMs）承载容器子调用事实；`@hheei/pi-ext-ui` 的 `ToolView.children`/`childCount` 与 `MessageView.kind`/`previewRows`/`bodyRows` 供活动组读取，不新增 host hook。
 
@@ -14,7 +14,7 @@
 
 ### 已批准的执行契约
 
-用户批准 [00 定稿](../plans/pi-ext-ui-rendering-tickets/00-contract.md)：仅 transcript 最后可见单元留组外，保留原组件；agent_end 不吞尾项。footer 始终统计，footer/header calls 含同 block 尾项，分类仅组内；请求事实不能因正文过滤而丢失。thinking 按非空连续 run。恢复请求从公开 sessionManager 只读 host nestedCalls，不新存请求，缺失/截断明确提示。提供者在真实解析边界增加/保存解析事实，未知历史不能推断。收起/局部分类展开使用 error > pending > success 组背景；整组展开透明，独立块保留背景，notice/thinking 为 customMessageBg。以下旧外壳与待定文字由该定稿取代，实施同步清理冲突示例。
+已确认的 [展示契约](../plans/pi-ext-ui-rendering-tickets/00-contract.md)：仅 transcript 最后可见单元留组外，保留原组件；agent_end 不吞尾项。footer 始终统计，footer/header calls 含同 block 尾项，分类仅组内；请求事实不能因正文过滤而丢失。thinking 按非空连续 run。恢复请求从公开 sessionManager 只读 host nestedCalls，不新存请求，缺失/截断明确提示。提供者在真实解析边界增加/保存解析事实，未知历史不能推断。收起/局部分类展开使用 error > pending > success 组背景；整组展开透明，独立块保留背景，notice/thinking 为 customMessageBg。以下旧外壳与待定文字由该定稿取代，实施同步清理冲突示例。
 
 ### 原生背景外壳（已实现）
 

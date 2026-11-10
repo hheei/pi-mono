@@ -13,7 +13,7 @@ target/
 !.pi/agents/
 !.pi/agents/**
 # The project skill documentation is tracked, but this symlink points at a
-# machine-local upstream source worktree under references/repos/.
+# machine-local upstream source worktree.
 .pi/skills/pi-development/references/pi
 .env
 .env.*
@@ -27,9 +27,6 @@ outputs/
 graphify-out/
 .agents/
 pi-session-*.html
-
-# Public reference repositories are documented, not vendored.
-references/repos/
 
 # Pix Agent
 .pi-lens/

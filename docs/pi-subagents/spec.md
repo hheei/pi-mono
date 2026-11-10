@@ -2,7 +2,7 @@
 
 统一工具契约见 [统一 Agents API Spec](unified-api-spec.md)，逐项状态见 [AGENTS Tickets](unified-api-tickets.md)。AGENTS-01～07 已落地（`agents_delegate`、`agents_get`、`agents_stop`、`agents_dashboard`），AGENTS-08 的实机验收未完成；本文的 session/runtime ownership 是那条工作线的基础，旧工具名称不作为兼容要求。
 
-本规格是 V1 的运行时合同。设计依据与 Pi API 核对记录在归档的 [`PLAN.md`](../archive/pi-subagents/PLAN.md)，V1 的任务历史在归档的 [`tickets.md`](../archive/pi-subagents/tickets.md)；当前已落地行为以 package README、源码和测试为准。
+本规格定义运行时合同；统一工具 API 见 [unified-api-spec.md](unified-api-spec.md)。当前实现与验证证据见 package README、源码和测试。
 
 本文只保留运行时合同。用户目标、明确不做、完成定义与实施顺序见 [范围与路线](roadmap.md)。
 

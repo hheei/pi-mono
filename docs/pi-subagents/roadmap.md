@@ -1,7 +1,6 @@
 # pi-subagents 范围与实施路线
 
-本文记录 V1 的用户目标、明确不做、完成定义与实施顺序。运行时合同在 [spec.md](spec.md)；
-已发布行为以 package README、源码与测试为准；设计历史在 [archive/](../archive/pi-subagents/)。
+本文记录用户目标、范围与验收边界。运行时合同见 [spec.md](spec.md)，后续重设计见 [待办](../TODO.md)。
 
 ## 用户目标
 
@@ -40,42 +39,5 @@ V1完成必须满足：
 4. Herdr/cmux panel 里运行 child 的原生 Pi TUI；panel close、进程崩溃、idle 回收和 session switch 都符合本规格（身份与 session 保留，不重放中断的 turn）。重新打开父会话时，§6.7 的账本在 `before_agent_start` 前恢复。
 5. 失败、取消、stop与handoff race均在有限deadline内可见结束，不死锁transition queue。
 6. effective model/provider/resources和host选择可观察，无静默routing。
-7. focused tests覆盖[`tickets.md`](../archive/pi-subagents/tickets.md)各ticket的验收；受影响文件通过Biome、typecheck及对应Vitest。
-8. package README、architecture/ADR、`SPEC.md`和实际public contract一致，不包含过时兼容路径。
-
-## 实施顺序
-
-```text
-SUB-01 package + contracts + agent resolver
-  -> SUB-02 registry + launch/session bootstrap
-  -> SUB-03 reconnectable runner + RPC adapter
-  -> SUB-04 parent/child channel + core tools
-  -> SUB-05 stop/status/usage hardening
-  -> SUB-06 recovery + replacement claims
-  -> SUB-07 HostAdapters
-  -> SUB-08 safe attach
-  -> SUB-09 detach/session-switch/interruption
-  -> SUB-10 minimal UX + end-to-end release gate
-```
-
-SUB-01至SUB-05形成第一个可运行的RPC闭环。SUB-06完成持久恢复后，才开始TUI handoff；不得提前制作dashboard。
-
-**取代关系（2026-10-01）**：SUB-08/SUB-09 的 attach/detach 与 SUB-06 的 replacement claim 已被
-[`PLAN-panel-bridge.md`](../archive/pi-subagents/PLAN-panel-bridge.md) 取代。已落地的替代实现：
-
-```text
-Stage 1  bridge 控制面（parent 侧 server、child 侧 client + 请求分发、协议收窄）✅
-Stage 2  传输从 runner 切到 bridge（parent 直接 spawn 后台 child；删除 runner/connector/rpc-adapter/
-         pause-gate、attach/detach、claim、#frozen）✅
-Stage 3  panel 默认呈现（HostAdapter.open + 聚焦观察 + agents_delegate 默认 panel）✅
-Stage 4  panel 生命周期（stop 关 panel、聚焦暂停 idle 回收、runtime 消失时释放 panel）✅
-Stage 5  文档与 ticket 收口（spec、README、tickets、architecture、DESIGN）⏳
-```
-
-§6.7 的实施顺序：
-
-```text
-SUB-12  会话租约的 commit，只写 intent 与 attachment
-  -> SUB-13  父边界 open/ready，含重开 Herdr 的回灌
-  -> SUB-14  子边界 commit（leave / cancel / 单 panel 关闭）
-```
+7. focused tests 覆盖运行时与统一 API 规格的验收；受影响文件通过Biome、typecheck及对应Vitest。
+8. package README、架构文档、`spec.md`和实际public contract一致，不包含过时兼容路径。

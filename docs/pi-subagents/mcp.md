@@ -108,7 +108,7 @@ Details ▾ 展开：
 | `visibilitychange` / `ui/resource-teardown` | 隐藏时暂停、重新显示时恢复、视图销毁时释放 | 原样沿用 |
 | `task_live.test.mjs` | 针对 task 状态、刷新、结束/退避测试 | 同样对提取的 helper 编写独立 Node/Vitest 纯函数测试 |
 
-**当前实现**：`packages/pi-subagents/src/mcp/app.html` 是支持 `task` / `dashboard` 两种视图的共享模板，`src/mcp/views.ts` 负责读取并替换视图标记；MCP Server 注册工具和 HTML resources。构建时模板复制到 `dist/mcp/app.html`，前端由宿主 webview 执行。移植历史见归档的 [MCP R4 tickets](../archive/pi-subagents/tickets.md)。
+**当前实现**：`packages/pi-subagents/src/mcp/app.html` 是支持 `task` / `dashboard` 两种视图的共享模板，`src/mcp/views.ts` 负责读取并替换视图标记；MCP Server 注册工具和 HTML resources。构建时模板复制到 `dist/mcp/app.html`，前端由宿主 webview 执行。移植历史见归档的 [MCP R4 tickets](spec.md)。
 
 **数据适配**：
 
@@ -229,7 +229,7 @@ Codex Desktop ── MCP stdio ── Adapter
 | R1（实现并测试） | Standalone controller、headless Pi session、workspace ownership、model/skills |
 | R2（实现并测试） | Durable receipt：完成、blocked、空结果、compaction、crash window |
 | R3（bin 已接，Codex CLI 未实测） | Unix socket IPC、`pi-subagents-mcp`、legacy initialize、delegate 等待 receipt |
-| R4（已投入 Codex App 实际使用） | Compact card、稳定 DOM 刷新、steer/stop/transcript、Dashboard。历史实现见 `docs/archive/pi-subagents/tickets.md` MCP-R4-01～04，当前验收记录见 AGENTS-08 |
+| R4（已投入 Codex App 实际使用） | Compact card、稳定 DOM 刷新、steer/stop/transcript、Dashboard。剩余验收见 [AGENTS-08](unified-api-tickets.md) |
 | R5 | Codex Desktop Elicitation、视觉细节、交互验收 |
 | R6（后续） | Codex TUI、MCP Tasks、认证 Streamable HTTP |
 

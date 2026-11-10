@@ -1,6 +1,6 @@
 # Pi 插件与 MCP 统一 Agents API Spec
 
-状态：AGENTS-01～07 已实现；用户已在 Codex App（Desktop）正式运行插件，AGENTS-08 的实机记录与专项回归范围见 [tickets](unified-api-tickets.md)。本文是统一 API 的行为与验收依据，架构依据见 [plan](unified-api-plan.md)，审查结论见 [review](unified-api-review.md)，当前 MCP 实现见 [mcp.md](mcp.md)。
+状态：AGENTS-01～07 已实现；用户已在 Codex App（Desktop）正式运行插件，AGENTS-08 的实机记录与专项回归范围见 [tickets](unified-api-tickets.md)。本文是统一 API 的行为与验收依据，当前 MCP 实现见 [mcp.md](mcp.md)。
 
 ## 1. 目标与范围
 
