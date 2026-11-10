@@ -71,7 +71,7 @@
 
 ### 3.2 状态解析与视觉语义
 
-列表行只用 Nerd Font 字形表达状态，颜色是辅助而非唯一信号（`DESIGN.md` 的「NEVER communicate selection or status by color alone」）：
+列表行用 Nerd Font 字形表达状态，颜色作辅助；共享视觉规则见 [DESIGN.md](../../DESIGN.md)：
 
 | 字形 | 含义 |
 | --- | --- |

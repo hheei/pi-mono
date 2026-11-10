@@ -140,7 +140,7 @@ renderResult(result, options)
 | 通知/对话框 | `ctx.ui.notify()`、`select()`、`confirm()`、`input()`、`editor()` | TUI/RPC 可用程度不同。 |
 | 主题、重绘 | callback 中的 `theme`、`tui.requestRender()` | 状态变化后请求重绘；组件 `invalidate()` 必须清除 theme cache。 |
 
-`Component` 的最小契约是 `render(width): string[]`、`invalidate()` 和可选 `handleInput(data)`。每个输出行都不能超过 `width`；使用 `visibleWidth`、`truncateToWidth` 或 `wrapTextWithAnsi` 处理 ANSI 和 cell width。
+`Component` 的最小契约是 `render(width): string[]`、`invalidate()` 和可选 `handleInput(data)`。宽度与布局规则见 [DESIGN.md](../DESIGN.md#布局与输入)；Pi 提供 `visibleWidth`、`truncateToWidth` 与 `wrapTextWithAnsi`。
 
 TUI 相关能力只在 `ctx.mode === "tui"` 时完整可用。RPC mode 提供部分 dialog/notification 协议；print/JSON mode 的 UI 方法是 no-op 或默认返回值。extension 必须为无 TUI 情况提供明确 fallback。
 

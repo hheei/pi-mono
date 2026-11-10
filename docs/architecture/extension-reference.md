@@ -1,167 +1,25 @@
-# Extension Reference Architecture
+# Extension 结构
 
-## Status
-
-This is the package architecture for Pi work. Installable packages are
-independent `@hheei/pi-<name>` extensions backed by `@hheei/pi-ext-core`.
-
-## Package Boundaries
-
-Every user-facing feature, or cohesive family of related features, belongs to
-one independently installable Pi extension:
-
-```text
-packages/
-  pi-ext-core/       shared foundation; no Pi extension entry
-  pi-<name>/         one feature family; one Pi extension entry
-```
-
-`pi-<name>` is the standard package name. Keep related functions in the same
-package when they share installation, lifecycle, and public API ownership. Split
-only when one of those boundaries differs. `pi-ext-core` is the one naming
-exception because it is not a Pi extension.
-
-`pi-ext-tools` is the canonical tool owner for an explicit catalog of Pi upstream/basic
-tool replacements. It is a concrete extension, not an ext-core module: it owns each catalog tool's
-upstream compatibility and renderer, while ext-core transports registration. The catalog tool boundaries are defined in [pi-ext-tools 基础工具替换](../ext-tools/README.md).
-
-`@hheei/pi-ext-core` owns generic coordination mechanisms, plus the explicit Loadout and page-router
-contracts recorded in its ADRs:
-
-- runtime-scoped lifecycle and cleanup support;
-- capability-contract registration and discovery;
-- cancellation, revision, and async ownership helpers;
-- shared TUI primitives governed by [DESIGN.md](../../DESIGN.md).
-- Loadout tool registration transport and metadata, never Loadout policy;
-- Extension page routing and shell lifecycle, never page content or policy.
-- root-session-scoped subagent execution, never agent/config/UI/delivery policy.
-
-It does not contain feature policy, register a Pi extension, or import a
-concrete extension. Its imports are side-effect free: it creates no Pi handler,
-timer, listener, session state, or rendering work until an extension explicitly
-registers an ext-core API. Installing or loading ext-core without extension packages has
-no Pi runtime cost. A feature package may depend on ext-core and upstream Pi
-packages. It must not depend on another concrete extension.
-
-The project is in active development. Replace obsolete APIs and layouts instead
-of adding compatibility adapters unless compatibility is an explicit requirement.
-
-## Reference Layout
+架构、依赖与公共 API 的规则统一见 [DESIGN_TS.md](../../DESIGN_TS.md)。本文只说明目录职责，示例不要求每个包创建所有文件。
 
 ```text
 packages/pi-<name>/
   package.json
   README.md
   src/
-    extension.ts      Pi composition root
-    index.ts          intentional public package exports
-    features/         one or more related feature modules
-    model.ts          domain state and pure transformations
-    storage.ts        validated persistence boundary, when needed
-    ui/               feature-owned presentation, when needed
-  test/
-    feature.test.ts
-    model.test.ts
-    storage.test.ts
-    ui/               narrow and wide layout tests, when needed
+    extension.ts      Pi 组合入口：注册能力并连接生命周期
+    index.ts          对消费者公开的导出（如需要）
+    features/         同一功能族的独立模块（如需要）
+    model.ts          领域状态与纯转换（如需要）
+    storage.ts        持久化边界（如需要）
+    ui/               功能拥有的呈现（如需要）
+  test/               对应功能与契约测试
+  test-integration/   CLI、重启等较重的真实进程用例（如需要）
 ```
 
-Keep `extension.ts` small. It registers Pi surfaces, starts the feature during
-`session_start`, and delegates cleanup during `session_shutdown`. It does not
-contain persistence parsing, rendering algorithms, reducers, or long-lived
-business logic.
+`extension.ts` 负责装配，持久化解析、渲染算法和业务状态放在实际拥有它们的模块中。
+小功能可以将生命周期和模型放在一起；目录随责任增长，不预建空层。
 
-Use more files only when they give a real ownership boundary. A small feature
-may keep its lifecycle and model together. A cohesive package may add one
-directory under `features/` per related function.
+ext-core 不声明 Pi extension 入口。它的现有能力、注册语义与生命周期见 [ext-core 架构](pi-ext-core.md)。
 
-## Public API
-
-`src/index.ts` is the package's only intentional public TypeScript entry. Export
-only types, factories, and contracts needed by real consumers. Internal paths
-are not API and must not be deep-imported.
-
-Public contracts must:
-
-- use explicit return types and immutable input/output where practical;
-- validate untrusted data at the boundary before exposing it to the feature;
-- model variants as discriminated unions and handle them exhaustively;
-- document lifecycle, cancellation, ownership, failure, and concurrency
-  behavior with concise JSDoc when it is not obvious from the type;
-- omit extension-specific behavior from `pi-ext-core`.
-
-Do not export a class hierarchy, a generic registry, or an adapter layer merely
-because one feature might reuse it later. A valuable, feature-neutral ext-core
-mechanism may be introduced before a second concrete extension consumes it when
-its bounded middle-layer scope is explicit. The documented Loadout contract,
-Extension page router, Subagent execution contract, JSON settings transport,
-are bounded exceptions; do not use them to justify feature policy, content,
-state, or another speculative abstraction.
-
-## Cross-Extension Cooperation
-
-Extensions cooperate through a runtime-scoped capability contract owned by
-`pi-ext-core`. A provider explicitly registers a narrow capability; a consumer
-queries or subscribes through ext-core and works when the provider is absent.
-
-Every capability proposal records:
-
-- owner, provider, and intended consumers;
-- registration and removal timing;
-- behavior when no provider is installed;
-- duplicate-provider behavior;
-- cancellation, error, and concurrency semantics;
-- state ownership and idempotent cleanup.
-
-Use `pi.events` only for one-way notifications. Do not use it as RPC or shared
-mutable state. Do not import a concrete extension to obtain a capability.
-
-## Data, Performance, and Concurrency
-
-Strict TypeScript remains required, but Biome is only a changed-TypeScript
-formatting and local safety tool. Do not block work on Markdown or unrelated
-style warnings.
-
-At every API, file, environment, persistence, or third-party boundary, validate
-unknown data before use. For async work, identify one owner and one cleanup
-path. Pass `AbortSignal` where cancellation is possible; guard late results with
-a session or revision identity when state may be replaced. Timers, listeners,
-processes, and subscriptions must be disposed during shutdown, including after
-partial startup failure.
-
-Favor direct data flow, bounded work, immutable updates, and narrow contracts.
-Measure before adding caches, queues, workers, or concurrency abstractions.
-
-## Tests
-
-Place tests in the owning package's `test/` directory and mirror the source
-area. Test only the behavior changed by the current work:
-
-- pure domain transformations: unit test `model.ts` behavior;
-- storage or external data: test validation and failure cases;
-- lifecycle or capability contracts: test cleanup, absent collaborators,
-  cancellation, duplicate registration, and stale async results as applicable;
-- UI: test only changed narrow and wide layouts, and validate in Pi when visible
-  behavior changes.
-
-Use an integration test when the risk crosses a package or Pi lifecycle boundary.
-Shared-interface, dependency, and cross-package changes require root typechecking
-and the full test suite; local changes use focused verification. See the
-[development guide](../development/extension-development.md) for commands.
-
-## Development Flow
-
-Follow the [extension development workflow](../development/extension-development.md#feature-workflow).
-Substantial changes require an agreed design before implementation, followed by the
-smallest runnable end-to-end path and focused behavioral verification. Small fixes
-and local refactors may skip new design documents.
-
-Keep each feature or cohesive addition separate from unrelated worktree changes.
-Repository workflow and release rules are defined in [AGENTS.md](../../AGENTS.md),
-not duplicated here.
-
-## Documentation
-
-Keep `docs/` at the architecture and workflow level. Package READMEs state
-installation and compatibility. Put implementation detail and function/API usage
-in concise comments or JSDoc beside TypeScript code.
+创建、构建与本地加载见 [开发指南](../development/extension-development.md)，验证范围见 [测试与验证](testing.md)。

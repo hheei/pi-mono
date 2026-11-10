@@ -1,69 +1,10 @@
-# Extension Development Guide
+# Extension 开发
 
-This guide is the workflow for building independent Pi extensions. The target
-layout is specified in [Extension Reference Architecture](../architecture/extension-reference.md).
+工作流见 [AGENTS.md](../../AGENTS.md)，代码边界见 [DESIGN_TS.md](../../DESIGN_TS.md)，目录职责见 [extension 结构](../architecture/extension-reference.md)。
 
-## Package Direction
+## 入口与本地加载
 
-New functionality belongs in its own extension package:
-
-```text
-packages/
-  pi-ext-core/
-  pi-<name>/
-```
-
-All installable packages are independent extensions. A `pi-<name>` package may own one feature or a
-cohesive family of related features; split it only when installation, lifecycle,
-or public API ownership differs. An extension may depend on `pi-ext-core` and
-upstream Pi packages, but never on another concrete extension.
-
-## Feature Workflow
-
-For substantial feature, architecture, persistence, lifecycle, public-contract, or UI/UX work:
-
-1. Inspect existing repository implementations and the relevant Pi API.
-2. Write or update the matching high-level `docs/<topic>/` document in Simplified Chinese. Describe the user-facing intent, module boundary, and public interface.
-3. Use `grill-me` to resolve the design with the user. Use `grill-with-docs` when the decision also needs ADRs or a shared glossary. Obtain explicit agreement.
-4. Build the smallest runnable end-to-end path and define only the public contract it needs.
-5. Add focused tests for uncovered observable behavior and implement the remaining details.
-6. Run focused verification, including the actual Pi surface when UI behavior changes.
-
-Small fixes and local refactors may skip new design documents: inspect callers, make the smallest sound change, and verify affected behavior. For UI or UX work, follow [DESIGN.md](../../DESIGN.md) and reuse `@hheei/pi-ext-core` UI primitives where appropriate.
-
-## Focused Verification
-
-Install dependencies:
-
-```bash
-pnpm install --frozen-lockfile --ignore-scripts
-```
-
-Run checks only for the affected code:
-
-```bash
-pnpm exec vitest run <focused-test-path>
-pnpm exec biome check <changed paths...>
-```
-
-Apply formatting or safe lint fixes only to changed paths:
-
-```bash
-pnpm exec biome check --write <changed paths...>
-```
-
-For shared-interface, dependency, or cross-package changes, also run the root
-`pnpm run typecheck` and `pnpm test`. Release validation follows the repository
-release gate in [AGENTS.md](../../AGENTS.md).
-
-## Extension Entry Point
-
-Pi loads the package entry declared by `pi.extensions`. Keep `src/extension.ts`
-as the composition root: register surfaces, create session-scoped feature state,
-and delegate behavior to internal modules. See the reference architecture for
-the package layout and public API boundary.
-
-A minimal extension looks like this:
+Pi 加载 `package.json` 中 `pi.extensions` 声明的入口，通常为 `src/extension.ts` 编译后的文件：
 
 ```ts
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -78,79 +19,43 @@ export default function extension(pi: ExtensionAPI) {
 }
 ```
 
-## Local Testing in Pi
-
-Run from the repository root. Build ext-core before a dependent extension with a
-`dist/` entry; use the selected package's manifest for its actual build script and entry:
+从仓库根目录加载一个扩展：
 
 ```bash
+pnpm install --frozen-lockfile --ignore-scripts
 pnpm --filter @hheei/pi-ext-core run build
 pnpm --filter @hheei/pi-<name> run build
 pi --no-extensions --no-skills -e packages/pi-<name>/dist/extension.js
 ```
 
-Source-entry packages do not need a TypeScript build unless their manifest
-declares one.
-Additional Pi arguments can be appended to the command above.
+入口和 build 脚本以所属 manifest 为准。仓库固定组合与增量构建见 [pi-dev](pi-dev.md)；验证命令见 [测试与验证](../architecture/testing.md)。
 
-For the fixed repository development combination with incremental builds, see
-[Local Pi development](pi-dev.md).
+## 依赖与打包
 
-## Release Preparation
+- 内部依赖使用 `workspace:^`，仅在需要收窄兼容范围时显式指定版本。`pnpm pack` 会改写为实际发布版本；`npm pack` 不会，因此打包与发布统一走 pnpm。
+- Pi host 提供的包放 `peerDependencies`，范围表示实际最低兼容版本；workspace 的直接 devDependency 提供本地编译版本。只声明源码直接 import 的 Pi 包，root 不重复声明。版本以 manifest 与 lockfile 为准。
+- host 提供的 `typebox` 放在 `peerDependencies`，范围为 `"*"`，不打包为运行时依赖。
+- 产物验证读取实际 tarball manifest，拒绝未解析的 `workspace:`、`link:`、`file:` 依赖和捆绑的 host runtime。运行资产必须进入 tarball，不能仅在源码树中可用。
 
-Public workspaces version independently: each `packages/pi-<name>/package.json` owns its own
-`version`, and a release publishes only the packages whose version is not yet on npm, so
-packages that did not change keep their version and are skipped. Private workspaces are
-excluded from publication. A released version is immutable, so bump a package's own version
-whenever its content changes. There is no repository-wide release version; the root
-manifest's `version` is the private root package's own version and is not a release
-coordinate.
+`pnpm-workspace.yaml` 中的 TUI patch 修复 slash 补全后的列表重算，并让 full redraw 保留终端 scrollback（不发送 `CSI 3 J`）。
+`ScrollView.updateLayout` 的 follow-end 行为保持上游原样。
 
-Run the release checks from the repository root before requesting approval:
+## 发布准备
+
+各公开 workspace 独立版本化。发布脚本只上传 npm 中不存在的版本；变更过的包需要更新自身版本，未变的包保留版本。root 私有版本和触发发布的 tag 都不是各包版本的统一坐标。
+
+发布前执行完整门禁与预演：
 
 ```bash
-pnpm run build
-pnpm run validate:packages
+pnpm run check
+pnpm run test:integration
 pnpm run publish:dry-run
 ```
 
-The build step compiles packages with generated `dist/` artifacts; source-entry packages
-are validated from their declared files. The artifact-validation step then verifies every
-publishable package, and the final command inventories each npm tarball and simulates
-publication. Validation reads the actual tarball manifest and rejects unresolved
-`workspace:`, `link:` and `file:` dependency ranges and bundled host runtime dependencies.
-The publisher uses `pnpm pack` to resolve workspace ranges, validates the resulting archive,
-then passes that same archive to `npm publish`; never publish a workspace source directory
-with `npm publish`. Host-provided `typebox` belongs in `peerDependencies` with a `"*"` range,
-not runtime dependencies. These checks also apply to ext-core and other shared packages.
+`publish:dry-run` 包含 build、打包验证和发布清单预演。核对目标包、版本、内部依赖范围及 npm 上可解析的依赖后，按 [发布授权规则](../../AGENTS.md#发布) 请求确切外部操作的授权。
 
-Host packages (`@earendil-works/pi-coding-agent`, `pi-tui`, `pi-agent-core`, `pi-ai`) belong in
-`peerDependencies` with the lowest host version that compiles the package's `src/`, not with the
-version currently installed. Raising a floor is required only when a package starts using a newer
-host API. Every package now declares `>=1.5.0`: Pi 1.5 runs tool argument validation on
-`pi-schema`, requires `keyText`/`keyHint` on render contexts, adds `ExecResult.truncated`, and
-exposes `ResolvedPaths.installFailures`, so an older host no longer compiles against these
-packages. Workspace `devDependencies` track `^1.5.0` instead of a fixed host version, so
-`pnpm run pi-dev` runs the newest 1.x host; nothing in the repository pins or rewrites either side
-automatically.
-A real tag or publish still requires explicit approval for that exact version and action.
+发布通过 GitHub Actions 的 `release.yml`，由 tag 或 `workflow_dispatch` 触发；本地直接发布受 npm 2FA/OIDC 限制。publisher 用 `pnpm pack` 生成并验证 tarball，再发布同一份归档。
 
-Release CI uses [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
-through GitHub Actions OIDC, not a long-lived token secret. The publish job explicitly
-installs npm 11.21.0: OIDC publishing requires npm CLI >=11.5.1 and Node >=22.14.0;
-the npm bundled with Node 22.19.0 is too old. Keep `id-token: write` enabled.
-Each public package's npm Trusted Publisher must match `hheei`, `pi-mono`, and
-`release.yml` (filename only), permit direct `npm publish`, and omit an environment
-restriction unless the publish job declares the same GitHub environment.
-
-## Package Checklist
-
-Before considering an extension ready:
-
-- the feature belongs to the smallest cohesive `pi-<name>` package
-- shared mechanisms use `@hheei/pi-ext-core`; concrete extensions do not import each other
-- command names are stable and start with `pi-` where practical
-- session-scoped resources have an explicit owner, cancellation path, and idempotent cleanup
-- package README records installation or compatibility changes
-- focused tests cover the affected behavior
-
+CI 使用 npm Trusted Publishing（OIDC），需要 `id-token: write`，npm CLI 版本以 workflow 为准。
+各公开包的 Trusted Publisher 必须匹配仓库 owner、仓库名和 `release.yml`；若 job 未声明 GitHub environment，npm 端也不加 environment 限制。
+CI 成功后即可汇报；npm registry 边缘缓存可能延迟，无需等待本地 `npm view` 同步。

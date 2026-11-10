@@ -6,8 +6,8 @@
 
 pi-ext-tools 拥有文件读取、grep/find、edit/write 和前台 Bash；pi-bg-bash 拥有后台命令；
 pi-apply-patch 拥有 V4A 补丁；pi-python-eval 拥有 Python kernel。
-每个具体 extension 独立安装、只有一个 extension 入口，并拥有自身状态和生命周期。
 这些工具包通过 ext-core 共享基础能力，不直接依赖彼此或 pi-ext-ui。
+通用包边界见 [DESIGN_TS.md](../../DESIGN_TS.md#模块与-ownership)。
 
 Pi host 拥有 codemode 与工具注册、发现和 active 集合。具体 extension 使用原生注册 API，
 不引入共享的执行 registry、后台队列或激活状态镜像。
@@ -21,8 +21,7 @@ Pi host 拥有 codemode 与工具注册、发现和 active 集合。具体 exten
 Python kernel 在 session 结束时清理，变量不跨 session 恢复。
 apply_patch 的部分成功、取消和发布前冲突检测见 [补丁契约](apply-patch.md)。
 
-工具包拥有参数、结果与展示语义，pi-ext-ui 拥有通用折叠、布局与复制交互。
-通过 ext-core 接入可选渲染，未安装 pi-ext-ui 时仍有原生文本回退，完整结果不能因折叠而丢失。
+可选渲染通过 ext-core 接入；具体展示行为见 [工具折叠与复制](collapsible-tool-rendering.md)。
 
 ## 搜索政策
 

@@ -1,8 +1,6 @@
 # pi-mono
 
-> ⚠️ **注意：本项目当前处于高度活跃的开发迭代中，架构、公开契约与运行时行为可能随时发生变动，不建议直接在生产环境中安装或使用。**
->
-> *Warning: This repository is under active development. APIs, internal contracts, and runtime behaviors are subject to rapid change; direct production use is not recommended at this time.*
+项目处于活跃开发中，公开契约可能变化，暂不建议用于生产环境。
 
 Node/pnpm monorepo for [Pi Coding Agent](https://github.com/earendil-works/pi) extensions. Every publishable workspace under `packages/` is maintained under the `@hheei` scope.
 
@@ -17,8 +15,8 @@ Node/pnpm monorepo for [Pi Coding Agent](https://github.com/earendil-works/pi) e
 
 - **[完整文档索引 (docs/README.md)](./docs/README.md)**：开发指南、用户手册与架构设计全景。
 - **[TUI 设计规范 (DESIGN.md)](./DESIGN.md)**：Pi 交互与视觉设计基线（宽度、颜色、视口保护）。
-- **[工程与产品规范 (AGENTS.md)](./AGENTS.md)**：仓库约束、发版安全策略与开发工作流。
-- **[TypeScript 提醒 (DESIGN_TS.md)](./DESIGN_TS.md)**：类型规范与配置入口，以及少量互操作注意事项。
+- **[工作约定 (AGENTS.md)](./AGENTS.md)**：开发入口、提交与发布规则。
+- **[架构与 TypeScript (DESIGN_TS.md)](./DESIGN_TS.md)**：模块边界、类型设计与 code smell。
 - **[架构设计参考 (docs/architecture/)](./docs/architecture/)**：
   - [Subagents 多 Agent 架构](./docs/architecture/pi-subagents.md)
   - [后台任务与交付契约 (Background Tasks)](./docs/architecture/background-tasks.md)

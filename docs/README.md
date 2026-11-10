@@ -13,7 +13,10 @@ Start with the section that matches your question, not with the whole tree.
 
 ## Development
 
-- [Extension development](development/extension-development.md): feature workflow, package conventions, and focused verification.
+- [Working agreements](../AGENTS.md): workflow, document ownership, and release authorization.
+- [Architecture and TypeScript](../DESIGN_TS.md): module boundaries, type design, and code smells.
+- [Testing and verification](architecture/testing.md): verification scope, commands, and async test conventions.
+- [Extension development](development/extension-development.md): local loading, dependency packaging, and release preparation.
 - [Local Pi development](development/pi-dev.md): incrementally build and load a fixed local extension set while retaining the default Pi profile.
 - [pi-ext-core development](development/pi-ext-core.md): ext-core and consumer-specific development rules.
 - [Pi TUI design](../DESIGN.md): required specification for UI and UX work.
@@ -22,7 +25,7 @@ Start with the section that matches your question, not with the whole tree.
 
 Package and lifecycle boundaries:
 
-- [Extension reference architecture](architecture/extension-reference.md): target package layout, public API, lifecycle, concurrency, and test boundaries.
+- [Extension structure](architecture/extension-reference.md): directory responsibilities and optional modules.
 - [Tool packages](architecture/tool-packages.md): how the tool extensions split into separate packages.
 - [Tool Search ownership](architecture/tool-search.md): which package owns discovery and deferred activation.
 - [pi-ext-core](architecture/pi-ext-core.md): ext-core ownership, lifecycle, and concurrency rules; API details live beside the source.
@@ -41,12 +44,12 @@ Tools and their execution:
 
 Rendering and UI:
 
-- [Collapsible tool rendering](architecture/collapsible-tool-rendering.md): the deep-module design behind tool collapse, geometry, and semantic copy.
+- [Collapsible tool rendering](architecture/collapsible-tool-rendering.md): collapse states, geometry, copy, and rendering ownership.
 - [Continuous activity groups](architecture/pi-ext-ui-tool-groups.md): the implemented three-way grouping, read-only tail row, and cross-block turn timing.
 - [File tool rendering and diff](architecture/file-tool-rendering-and-diff.md): standalone and nested presentation of file tools.
 - [Render throttling](architecture/render-throttling.md): repaint budget and flush rules.
 - [TUI host](architecture/tui.md): the terminal host contract extensions render into.
-- [Memory and performance](architecture/memory-and-performance-optimization.md): the memory governance and lightweighting specification.
+- [Memory and performance](architecture/memory-and-performance-optimization.md): bounded UI output, capture lifetime, and pending host-level work.
 
 Memory:
 
@@ -100,7 +103,7 @@ READMEs, or specifications.
 
 ## Pending Work
 
-- [Repository TODO](TODO.md): package removal and redesign work awaiting a separate implementation scope.
+- [Repository TODO](TODO.md): remaining redesign and persistence work.
 - [Open plans](plans/README.md): incomplete proposals and acceptance work, not a description of current behavior.
 
 Completed or superseded plans, ADRs, and archived implementation records are removed.
@@ -112,7 +115,8 @@ Use each source for the question it owns:
 
 - Current implementation and observed behavior: source code and focused tests.
 - Shared UI/UX rules: [DESIGN.md](../DESIGN.md); feature behavior belongs in the owning specification.
-- Repository engineering rules: [AGENTS.md](../AGENTS.md) and [DESIGN_TS.md](../DESIGN_TS.md).
+- Workflow, verification entry points, and release authorization: [AGENTS.md](../AGENTS.md).
+- Architecture, ownership, TypeScript, and code smells: [DESIGN_TS.md](../DESIGN_TS.md).
 - Module and tool terminology: the owning package's API and specification.
 - Installation and compatibility: package manifests and package READMEs.
 - Intended boundaries and agreed decisions: current architecture guides and specifications.
