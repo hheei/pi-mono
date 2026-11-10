@@ -1,9 +1,8 @@
 import type { ApplyPatchOperationStatus } from "./outcome.js";
 
 /**
- * How one mutation outcome is drawn, in the Nerd Font vocabulary the framed tool status and the
- * todo rows already use. `apply_patch` operation rows and the remote `edit`/`write` failure lines
- * share it, so one outcome never draws two different symbols across the tools.
+ * Mutation outcomes use the same Nerd Font vocabulary as framed tool status.
+ * One outcome uses the same symbol wherever it is rendered.
  */
 export const MUTATION_GLYPH: Record<ApplyPatchOperationStatus, string> = {
 	pending: "󰄰",

@@ -60,7 +60,7 @@ describe("pi-ext-tools catalog", () => {
 		expect(sendMessage).not.toHaveBeenCalled();
 	});
 
-	test("registers foreground bash only, without background, patch, python eval or todo", (): void => {
+	test("registers foreground bash only, without background, patch or python eval", (): void => {
 		const host = registeredTools();
 		const names = host.tools.map((tool) => tool.name);
 		expect(names).toContain("bash");
@@ -69,7 +69,6 @@ describe("pi-ext-tools catalog", () => {
 		expect(names).not.toContain("bg_bash_stop");
 		expect(names).not.toContain("apply_patch");
 		expect(names).not.toContain("python_eval");
-		expect(names).not.toContain("todo");
 	});
 
 	test("keeps narrow grep rows to one cell-width-safe line", (): void => {

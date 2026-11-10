@@ -2,8 +2,8 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { LoadoutItem, ProjectOverrideState, ResourceCategory } from "./types.js";
 
 /**
- * The Nerd Font vocabulary for the loadout surface, shared with the todo rows, the framed tool
- * status, and the subagent panel so one symbol never means two things: a marked circle is on, a
+ * The Nerd Font vocabulary for the loadout surface, shared with framed tool
+ * status and the subagent panel so one symbol never means two things: a marked circle is on, a
  * blank circle is off, and the plus/minus circles are explicit project decisions.
  *
  * Glyphs are written as `\u{...}` escapes rather than literal characters because the BMP range

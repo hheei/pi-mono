@@ -50,7 +50,7 @@
 | --- | --- | --- | --- |
 | **两段式** | 输入文本在 result 段中**不再出现**，丢掉不可恢复 | `bash`、`eval`；建议后续 `spawn_subagent`、`send_subagent` | 新增 request 段 |
 | **续接式** | 输入与输出是**同一批行**的不同阶段 | `apply_patch`（`○ create x +1` → `✓ create x +1`）、`write`（新文件 preview → diff）、`edit` | 保持单 body 槽位交接，零改动 |
-| **header 已表达** | header 已是完整调用表达，body 只有结果 | `read`、`grep`、`find`、`ls`、`todo`、`list_tasks`、`wait_tasks`、`stop_tasks`、`get/list/stop_subagent` | 保持现状 |
+| **header 已表达** | header 已是完整调用表达，body 只有结果 | `read`、`grep`、`find`、`ls`、`list_tasks`、`wait_tasks`、`stop_tasks`、`get/list/stop_subagent` | 保持现状 |
 
 续接式语义有测试护栏：`packages/pi-ext-tools/test/apply-patch-call.test.ts:150-155` 要求结果阶段不再出现 call 阶段的行且该行只出现一次。
 

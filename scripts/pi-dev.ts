@@ -18,7 +18,6 @@ const builtPackageNames = [
 	"pi-bg-bash",
 	"pi-apply-patch",
 	"pi-python-eval",
-	"pi-todo",
 	"pi-ext-ui",
 	"pi-loadout",
 	"pi-optimizer",

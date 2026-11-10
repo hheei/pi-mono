@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import patchExtension from "../../pi-apply-patch/src/extension.js";
 import bashExtension from "../../pi-bg-bash/src/extension.js";
 import pythonExtension from "../../pi-python-eval/src/extension.js";
-import todoExtension from "../../pi-todo/src/extension.js";
 import filesExtension from "../src/extension.js";
 import { toolFor, toolHost } from "./fixtures/harness.js";
 
@@ -11,7 +10,6 @@ const packages = [
 	["background bash", bashExtension, ["bg_bash_spawn", "bg_bash_get", "bg_bash_stop"]],
 	["patch", patchExtension, ["apply_patch"]],
 	["python", pythonExtension, ["python_eval"]],
-	["todo", todoExtension, ["todo"]],
 ] as const;
 
 describe("independent tool extensions", () => {
@@ -28,12 +26,11 @@ describe("independent tool extensions", () => {
 		const host = toolHost();
 		for (const [, extension] of reverse ? [...packages].reverse() : packages) extension(host.pi);
 		const names = host.tools.map((tool) => tool.name);
-		expect(new Set(names).size).toBe(13);
-		expect(names).toHaveLength(13);
+		expect(new Set(names).size).toBe(12);
+		expect(names).toHaveLength(12);
 		for (const name of [
 			"apply_patch",
 			"python_eval",
-			"todo",
 			"bg_bash_spawn",
 			"bg_bash_get",
 			"bg_bash_stop",

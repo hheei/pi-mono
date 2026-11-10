@@ -76,7 +76,6 @@ Behaviour that must hold, per package:
   - [MCP and Codex Desktop UI](pi-subagents/mcp.md): inline task cards, dashboard, delegation receipts, and transport integration.
 - [Response telemetry](status/response-telemetry.md): what the status line reports.
 - [Settings](settings/README.md): the extension settings surface.
-- [Todo](todo/README.md): todo state and its UI.
 - [Addon](addon/README.md): the extension addon package.
 - [Auto title](auto-title/README.md): generated session titles.
 - [Dollar skill](dollar-skill/README.md): `$skill` suggestions.

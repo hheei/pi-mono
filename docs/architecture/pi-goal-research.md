@@ -6,7 +6,6 @@
 
 本轮用户明确：
 
-- **不考虑 pi-todo**：用户已弃用它；不依赖、集成、迁移或复制其模型。
 - **必要时允许 pi-subagents 与 pi-ask-user 导出能力**：按长期 ownership 选择 Interface，不以零跨包改动或最少文件为目标。允许讨论导出，不等于任意新公共契约已经获批。
 - **Session 级目标**：目标跟随当前 Pi session branch，不建立项目目标池。
 - **审查 child 绑定 Goal run**：暂停、替换、分支切换、关闭时请求停止该 run 创建的审查 child；用户另外创建的 agents 不受影响。

@@ -58,4 +58,5 @@
 - [活动分组](docs/architecture/pi-ext-ui-tool-groups.md)：工具、thinking、notice 的连续分组与背景。
 - [文件工具与 diff](docs/architecture/file-tool-rendering-and-diff.md)：独立、嵌套及历史结果展示。
 - [pi-ext-ui](packages/pi-ext-ui/README.md)：工具呈现与文件链接行为。
+- [状态栏](docs/status/response-telemetry.md)：两行 Footer、扩展状态优先级与响应遥测。
 - [功能规格索引](docs/README.md)：各 extension 的状态、命令与界面契约。

@@ -117,7 +117,7 @@ describe("compact footer formatting", () => {
 
 	test("arranges two columns with left-priority truncation on narrow widths", () => {
 		const left = "gm/gemini-3.8-flash(high) · 12%/1M";
-		const right = "󰪠 #1 Task title";
+		const right = "Indexing workspace";
 
 		// 1. Ample space: left on left, right on right
 		const wide = layoutTwoColumnRow(left, right, 80);
@@ -144,7 +144,9 @@ describe("compact footer formatting", () => {
 
 describe("CompactFooterComponent", () => {
 	test("renders two distinct lines with correct data integration", () => {
-		const extensionStatuses = new Map<string, string>([["pi-ext-tools:todo", "󰪠 #1 Task title"]]);
+		const extensionStatuses = new Map<string, string>([
+			["pi-ext-addon:other", "Indexing workspace"],
+		]);
 		const footerData: ReadonlyFooterDataProvider = {
 			getGitBranch: () => "main",
 			getExtensionStatuses: () => extensionStatuses,
@@ -178,21 +180,21 @@ describe("CompactFooterComponent", () => {
 		expect(lines[0]).toContain("main");
 		expect(lines[0]).toContain("Optimize footer");
 
-		// Line 2: provider/model(level) · context on left, todo on right
+		// Line 2: provider/model(level) · context on left, extension status on right
 		expect(lines[1]).toContain("gemini-3.8-flash");
 		expect(lines[1]).toContain("high");
 		expect(lines[1]).toContain("·");
 		expect(lines[1]).toContain("12%");
 		expect(lines[1]).toContain("/1M");
-		expect(lines[1]).toContain("󰪠 #1 Task title");
+		expect(lines[1]).toContain("Indexing workspace");
 
 		footer.dispose();
 	});
 
-	test("places auto-title generating status on Line 1 right and keeps Line 2 free for todo", () => {
+	test("places auto-title generating status on Line 1 right and keeps Line 2 free for extension status", () => {
 		const extensionStatuses = new Map<string, string>([
 			["auto-title", "✻ generating title..."],
-			["pi-ext-tools:todo", "󰪠 #2 Review PR"],
+			["pi-ext-addon:other", "Checking workspace"],
 		]);
 		const footerData: ReadonlyFooterDataProvider = {
 			getGitBranch: () => "main",
@@ -225,8 +227,8 @@ describe("CompactFooterComponent", () => {
 		// Line 1: auto-title generating status MUST be on line 1 right
 		expect(lines[0]).toContain("✻ generating title...");
 
-		// Line 2: todo status on line 2 right, not auto-title
-		expect(lines[1]).toContain("󰪠 #2 Review PR");
+		// Line 2: extension status on line 2 right, not auto-title
+		expect(lines[1]).toContain("Checking workspace");
 		expect(lines[1]).not.toContain("generating title...");
 
 		footer.dispose();
@@ -259,118 +261,75 @@ function mountFooter(extensionStatuses: Map<string, string>): CompactFooterCompo
 }
 
 const AGENT_SEGMENT = "agents x3";
-const TODO_SEGMENT = "󰪠 #1 Task title";
-const SEPARATOR = " ‧ ";
+const OTHER_STATUS = "Indexing workspace";
 
 describe("CompactFooterComponent line 2 right", () => {
-	test("joins running agents then TODO with a dim separator on wide terminals", () => {
+	test("prefers running agents over unrelated extension statuses", () => {
 		const footer = mountFooter(
 			new Map([
+				["pi-ext-addon:other", OTHER_STATUS],
 				["pi-subagents", AGENT_SEGMENT],
-				["pi-ext-tools:todo", TODO_SEGMENT],
 			]),
 		);
 
 		const line2 = footer.render(120)[1] ?? "";
-		expect(line2.endsWith(TODO_SEGMENT)).toBe(true);
-		expect(line2).toContain(AGENT_SEGMENT);
-		expect(line2.indexOf(AGENT_SEGMENT)).toBeLessThan(line2.indexOf(SEPARATOR));
-		expect(line2.indexOf(SEPARATOR)).toBeLessThan(line2.indexOf(TODO_SEGMENT));
-
+		expect(line2.endsWith(AGENT_SEGMENT)).toBe(true);
+		expect(line2).not.toContain(OTHER_STATUS);
 		footer.dispose();
 	});
 
-	test("drops the separator when only one segment is present", () => {
-		const agentsOnly = mountFooter(new Map([["pi-subagents", AGENT_SEGMENT]]));
-		const agentsLine = agentsOnly.render(120)[1] ?? "";
-		expect(agentsLine).toContain(AGENT_SEGMENT);
-		expect(agentsLine).not.toContain(SEPARATOR);
-		expect(agentsLine).not.toContain(TODO_SEGMENT);
-		agentsOnly.dispose();
-
-		const todoOnly = mountFooter(new Map([["pi-ext-tools:todo", TODO_SEGMENT]]));
-		const todoLine = todoOnly.render(120)[1] ?? "";
-		expect(todoLine).toContain(TODO_SEGMENT);
-		expect(todoLine).not.toContain(SEPARATOR);
-		expect(todoLine).not.toContain(AGENT_SEGMENT);
-		todoOnly.dispose();
-	});
-
-	test("removes the agent segment once the last child stops", () => {
+	test("falls back to another extension once the last child stops", () => {
 		const statuses = new Map([
 			["pi-subagents", AGENT_SEGMENT],
-			["pi-ext-tools:todo", TODO_SEGMENT],
+			["pi-ext-addon:other", OTHER_STATUS],
 		]);
 		const footer = mountFooter(statuses);
 
 		expect(footer.render(120)[1] ?? "").toContain(AGENT_SEGMENT);
-
 		statuses.delete("pi-subagents");
 		const afterStop = footer.render(120)[1] ?? "";
 		expect(afterStop).not.toContain(AGENT_SEGMENT);
-		expect(afterStop).not.toContain(SEPARATOR);
-		expect(afterStop).toContain(TODO_SEGMENT);
+		expect(afterStop).toContain(OTHER_STATUS);
 
 		statuses.clear();
 		const afterClear = footer.render(120)[1] ?? "";
-		expect(afterClear).not.toContain(TODO_SEGMENT);
+		expect(afterClear).not.toContain(OTHER_STATUS);
 		expect(afterClear).not.toContain(AGENT_SEGMENT);
-
 		footer.dispose();
 	});
 
-	test("falls back to an unrelated extension status, never to auto-title or the owned keys", () => {
+	test("skips empty statuses and never repeats auto-title on line 2", () => {
 		const footer = mountFooter(
 			new Map([
 				["auto-title", "✻ generating title..."],
 				["pi-subagents", "   "],
-				["pi-ext-tools:todo", ""],
-				["pi-ext-addon:other", "󰄴 indexing"],
+				["empty-status", ""],
+				["pi-ext-addon:other", OTHER_STATUS],
 			]),
 		);
 
 		const line2 = footer.render(120)[1] ?? "";
-		expect(line2).toContain("󰄴 indexing");
+		expect(line2).toContain(OTHER_STATUS);
 		expect(line2).not.toContain("generating title...");
-
-		// A live agent or TODO segment wins over the fallback.
-		const owned = mountFooter(
-			new Map([
-				["pi-subagents", AGENT_SEGMENT],
-				["pi-ext-addon:other", "󰄴 indexing"],
-			]),
-		);
-		const ownedLine = owned.render(120)[1] ?? "";
-		expect(ownedLine).toContain(AGENT_SEGMENT);
-		expect(ownedLine).not.toContain("󰄴 indexing");
-
 		footer.dispose();
-		owned.dispose();
 	});
 
 	test("keeps line 2 inside narrow and extremely narrow widths", () => {
-		const statuses = new Map([
-			["pi-subagents", AGENT_SEGMENT],
-			["pi-ext-tools:todo", TODO_SEGMENT],
-		]);
-		const footer = mountFooter(statuses);
+		const agentStatus = `${AGENT_SEGMENT} · exploring workspace`;
+		const footer = mountFooter(new Map([["pi-subagents", agentStatus]]));
 
-		// 70 cols still fits both segments beside the left column
 		const medium = footer.render(70)[1] ?? "";
-		expect(medium).toContain(AGENT_SEGMENT);
-		expect(medium).toContain(TODO_SEGMENT);
+		expect(medium).toContain(agentStatus);
+		expect(visibleWidth(medium)).toBeLessThanOrEqual(70);
 
-		// 50 cols keeps the left column intact and truncates the right column
 		const narrow = footer.render(50)[1] ?? "";
 		expect(visibleWidth(narrow)).toBeLessThanOrEqual(50);
 		expect(narrow).toContain("…");
 		expect(narrow).not.toContain("\n");
 
-		// 30 cols drops the right column and fits the left one
 		const extreme = footer.render(30)[1] ?? "";
 		expect(visibleWidth(extreme)).toBe(30);
 		expect(extreme).not.toContain(AGENT_SEGMENT);
-
 		footer.dispose();
 	});
 });

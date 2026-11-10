@@ -152,7 +152,7 @@ describe("Eval tool bridge", () => {
 
 	test("refuses a tool outside the seven-name whitelist without asking the host", async () => {
 		const host = nativeHost(hostText("contents"));
-		for (const name of ["python_eval", "todo", "bg_bash_spawn"]) {
+		for (const name of ["python_eval", "bg_bash_spawn"]) {
 			await expect(
 				new EvalToolBridge().call(name, {}, host.context, undefined, () => {}),
 			).rejects.toThrow(`python_eval cannot call tool: ${name}`);

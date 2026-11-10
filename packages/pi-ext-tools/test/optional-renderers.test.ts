@@ -20,7 +20,6 @@ import { ToolUiRuntime } from "../../pi-ext-ui/src/runtime.js";
 const runtime = new ToolUiRuntime();
 
 import pythonExtension from "../../pi-python-eval/src/extension.js";
-import todoExtension from "../../pi-todo/src/extension.js";
 import filesExtension from "../src/extension.js";
 import { toolFor, toolHost } from "./fixtures/harness.js";
 
@@ -80,17 +79,11 @@ function expectSingleFrame(lines: readonly string[], width: number): void {
 	for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
 }
 
-const packages = [
-	filesExtension,
-	bgBashExtension,
-	patchExtension,
-	pythonExtension,
-	todoExtension,
-] as const;
+const packages = [filesExtension, bgBashExtension, patchExtension, pythonExtension] as const;
 
 /** The tool packages that already own their renderers, over one host. */
 function combinedHost(): ReturnType<typeof toolHost> {
-	const host = toolHost(["read", "bash", "edit", "write", "todo"]);
+	const host = toolHost(["read", "bash", "edit", "write"]);
 	for (const extension of packages) extension(host.pi);
 	return host;
 }
@@ -122,7 +115,6 @@ const catalog: readonly { readonly name: string; readonly args: unknown }[] = [
 		args: { patch: "*** Begin Patch\n*** Add File: n.ts\n+x\n*** End Patch" },
 	},
 	{ name: "python_eval", args: { code: "print(1)" } },
-	{ name: "todo", args: { operations: [{ action: "create", subject: "task one" }] } },
 ];
 
 const frames: readonly {
@@ -279,16 +271,6 @@ const frames: readonly {
 		callText: "agent",
 		resultText: "agent_spawn",
 	},
-	{
-		name: "todo",
-		args: { operations: [{ action: "create", subject: "task one" }] },
-		result: textToolResult("created #1", {
-			snapshot: { tasks: [{ id: 1, subject: "task one", status: "pending" }], nextId: 2 },
-			operations: [{ index: 0, action: "create", changed: true, id: 1 }],
-		}),
-		callText: "task one",
-		resultText: "task one",
-	},
 ];
 
 describe("package-owned tool renderers", () => {
@@ -325,9 +307,6 @@ describe("package-owned tool renderers", () => {
 		const python = toolHost();
 		pythonExtension(python.pi);
 		expect(python.tools.map((tool) => tool.name)).toEqual(["python_eval"]);
-		const todo = toolHost(["todo"]);
-		todoExtension(todo.pi);
-		expect(todo.tools.map((tool) => tool.name)).toEqual(["todo"]);
 	});
 
 	// read hands its whole native definition to the renderer wiring, so it is the case where a
@@ -493,12 +472,6 @@ describe("package-owned frames through the real UI factory", () => {
 			}),
 			message: "Traceback: boom",
 		},
-		{
-			name: "todo",
-			args: { operations: [{ action: "list" }] },
-			result: textToolResult("Todo runtime is not active", undefined),
-			message: "Todo runtime is not active",
-		},
 	])("$name keeps its failure message in one error frame", async ({
 		name,
 		args,
@@ -530,7 +503,6 @@ describe("package-owned frames through the real UI factory", () => {
 	test.each([
 		"read",
 		"python_eval",
-		"todo",
 		"bash",
 		"bg_bash_spawn",
 	])("%s streams its call row without inventing a result", async (name) => {

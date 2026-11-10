@@ -114,7 +114,6 @@ TypeScript 的目标是让设计更清楚，不是把每个值都包成类型、
   - `@hheei/pi-bg-bash`（后台 bash 任务生命周期与交付）
   - `@hheei/pi-apply-patch`（V4A 补丁执行器与 worker diff）
   - `@hheei/pi-python-eval`（Python 交互内核与事实账本）
-  - `@hheei/pi-todo`（待办事项状态管理）
   - `@hheei/pi-web-access`（Web 搜索与多源内容抓取）
   各工具独立拥有状态与生命周期，UI 展示通过 `@hheei/pi-ext-core` 的 presentation 扩展点解耦接入，禁止重新引入单体化依赖。
 - 已废弃基础设施禁止重新引入：

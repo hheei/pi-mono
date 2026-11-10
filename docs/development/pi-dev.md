@@ -38,7 +38,6 @@ ln -sfn "$PWD/scripts/pi-dev" ~/.local/bin/pi-dev
 | `pi-bg-bash` | `packages/pi-bg-bash/dist/extension.js` | 后台 Bash |
 | `pi-apply-patch` | `packages/pi-apply-patch/dist/extension.js` | 补丁 Worker |
 | `pi-python-eval` | `packages/pi-python-eval/dist/extension.js` | 编译并复制 Python kernel |
-| `pi-todo` | `packages/pi-todo/dist/extension.js` | Todo 生命周期 |
 | `pi-ext-ui` | `packages/pi-ext-ui/dist/extension.js` | 增量构建 TypeScript |
 | `pi-optimizer` | `packages/pi-optimizer/dist/extension.js` | 增量构建 TypeScript |
 | `pi-settings` | `packages/pi-settings/dist/extension.js` | 增量构建 TypeScript |

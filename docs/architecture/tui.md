@@ -5,8 +5,7 @@
 
 第一阶段实现并验证 custom surface runtime 与 page router。`pi-settings` 已作为独立 host
 实现，并提供完整 combined-provider Settings 与 Loadout page，core-managed widget 会在 Settings surface
-打开期间 suspend。第二阶段另行实现 editor/footer rail compositor，并迁移现有 statusbar；TODO 和
-subagent 仅在该 compositor 通过验证后接入。
+打开期间 suspend。状态栏通过 Pi 原生 status/footer API 展示，具体优先级见 [状态栏契约](../status/response-telemetry.md)。
 
 ## 目标
 

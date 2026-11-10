@@ -61,7 +61,7 @@ export function createRenderThrottle(render: () => void, intervalMs?: number): R
 | `pi-bg-bash` footer status | `jobs.onTerminal` + `tool_result` | 100ms 节流；resource cleanup 中 `dispose()` |
 
 快路径（**不**节流，直接交给 host）：`pi-settings` / `pi-loadout` / `pi-ext-core` 的
-page router 键盘导航、`pi-status` footer、`pi-todo` footer status、`WidgetHandle.requestRender`。
+page router 键盘导航、`pi-status` footer、`WidgetHandle.requestRender`。
 
 ## 4. 生命周期与清理
 

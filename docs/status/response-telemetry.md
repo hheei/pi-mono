@@ -22,6 +22,13 @@
 - 每次 response 使用从请求开始到首个 token（包含思考 token）到达的时间计算 TTFT；若无流式首字事件则回退为总耗时；没有开始时间时显示未知值。
 - 不提供 settings、命令或持久化状态。
 
+## 紧凑 Footer
+
+Footer 保持两行，第一行右侧显示自动标题进度或 session 名称，第二行右侧优先显示正在运行的 child 数量。
+没有有效的 child 状态时，第二行使用首个非空的其他 extension status；自动标题不会在第二行重复显示。
+状态变化重新渲染，窄屏按现有两栏布局截断或隐藏右侧，保留左侧模型与上下文信息。
+Footer 不再组合任务清单状态，也不解释或恢复历史任务数据。
+
 ## 生命周期
 
 Pi host `session_start` -> `pi-status` -> ext-core backend `start`。

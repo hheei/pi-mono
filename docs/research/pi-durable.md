@@ -17,7 +17,7 @@
 2. **为什么契合目标：**执行状态先提交到存储，再向观察者发布。TUI 可以读取同一份已提交视图，而不拥有执行循环。官方 demo 已通过 DurableView、DurableViewSource、DurableController 分隔运行时和终端。[S3][S4]
 3. **为什么不能直接整体切换：**Pi Durable extension 是工具、提示词段、hook、wrapper 与 task 的命名集合，不是本仓库使用的 ExtensionAPI／ExtensionContext。官方 durable coding-agent demo 明确没有现有扩展加载、完整会话选择／树导航、图片和 /login 等功能。[S2][S3]
 4. **主要风险是语义迁移：**工具重放、取消、后台工作的归属、交付去重、fork 时业务状态如何复制，以及旧会话能否继续，都需要明确设计。[S2][S5]
-5. **建议首步：**以一个小功能建立 headless 路径，再让 TUI 消费它；todo 是候选切片，不先搬最复杂的子 agent、记忆或整个 editor。这是建议，尚未实施。
+5. **建议首步：**以一个小功能建立 headless 路径，再让 TUI 消费它；具体切片另行确定，不先搬最复杂的子 agent、记忆或整个 editor。这是建议，尚未实施。
 
 这里的“rebase”按**架构底座迁移**理解，不是把本 monorepo 对上游 Pi 执行 Git rebase。
 
@@ -149,12 +149,11 @@ TUI 渲染、折叠、导航、复制、ANSI／单元格布局
 
 现有约定已经让具体 extension 拥有功能／策略／渲染，ext-core 提供共享生命周期与协调。但 ext-core 仍以 Pi host 的 ExtensionAPI、ExtensionContext、pi.events identity、session lifecycle 和 TUI 接口为边界；它不是现成的 host-neutral 功能底座。[L3][L4][L5]
 
-源码也存在执行与展示同处工具定义的情况，如 pi-ext-tools 的 renderCall/renderResult；todo/model.ts 中有显示 glyph／tone。这不自动意味着当前代码错误，但“已有 model.ts”不等于“完全无 UI 依赖”。[L6]
+源码也存在执行与展示同处工具定义的情况，如 pi-ext-tools 的 renderCall/renderResult。这不自动意味着当前代码错误，但“已有 model.ts”不等于“完全无 UI 依赖”。[L6]
 
 | 区域 | 可沿用／提取的责任 | 需要重审的责任 |
 | --- | --- | --- |
 | pi-ext-tools | 文件／搜索算法、参数、语义结果、远程能力 | 注册、进度、完整输出、replay、嵌套工具渲染 |
-| todo | 状态变换与操作校验 | doc 的 fork 策略、工具结果与 TUI glyph 分离 |
 | pi-settings／Loadout | schema、显式选择／冲突策略 | 安装契约、registry 映射、缺少能力时如何报错 |
 | pi-status／debug | 指标解释、可观察性需求 | 从 views／task graph 取数，editor 与 render ownership |
 | pi-subagents | agent 定义、模型／工具策略、结果校验、交付规则 | AgentSession／RPC runner、concurrency、恢复、后台锚点 |
@@ -170,7 +169,7 @@ TUI 渲染、折叠、导航、复制、ANSI／单元格布局
 
 ### A：先验证功能／表现边界，不改变现有用户路径
 
-选一个小功能，明确输入、状态、操作、结果和取消。不依赖 TUI 即可执行和测试，把颜色、glyph、折叠与通知放在表现侧。todo 是候选，因状态小且易验证原子更新、重开和 fork；选择尚待确认。[L6]
+选一个小功能，明确输入、状态、操作、结果和取消。不依赖 TUI 即可执行和测试，把颜色、glyph、折叠与通知放在表现侧。具体功能的选择尚待确认。[L6]
 
 **通过条件：**同一功能可由 headless 调用与 TUI 展示；业务测试无需伪造 ctx.ui。
 
@@ -208,7 +207,7 @@ TUI 渲染、折叠、导航、复制、ANSI／单元格布局
 4. **存储：**后端、锁、备份、持久性等级、保留／删除、敏感输出与凭据处理；可存不等于都应存。
 5. **模型与成本：**已保存模型不可用如何显式报错；继承何时冻结；retry／后台 compaction 的次数、成本、开关和记录。
 6. **旧 session：**旧 host 续跑、只读浏览，还是转换后续跑？后两项需要另做格式研究。
-7. **分叉：**todo、审批、记忆、cwd 与远端环境分别使用 asOf/current/initial 哪种业务语义？不能统一套默认值。[S5]
+7. **分叉：**审批、记忆、cwd 与远端环境分别使用 asOf/current/initial 哪种业务语义？不能统一套默认值。[S5]
 
 建议在首个实现前做聚焦设计讨论，现在无需提前定义覆盖全 repo 的公共接口。
 
@@ -252,5 +251,5 @@ TUI 渲染、折叠、导航、复制、ANSI／单元格布局
 - **[L3]** [ext-core 开发约定](../development/pi-ext-core.md)。
 - **[L4]** [Extension reference architecture](../architecture/extension-reference.md)。
 - **[L5]** [lifecycle.ts](../../packages/pi-ext-core/src/lifecycle.ts)、[ext-core exports](../../packages/pi-ext-core/src/index.ts)。
-- **[L6]** [todo/model.ts](../../packages/pi-todo/src/model.ts)、[todo.ts](../../packages/pi-todo/src/todo.ts)、[apply-patch-tool.ts](../../packages/pi-apply-patch/src/apply-patch-tool.ts)、[eval/tool.ts](../../packages/pi-python-eval/src/tool.ts)。
+- **[L6]** [apply-patch-tool.ts](../../packages/pi-apply-patch/src/apply-patch-tool.ts)、[eval/tool.ts](../../packages/pi-python-eval/src/tool.ts)。
 - **[L7]** [Subagent 执行架构](../architecture/pi-subagents.md)、[后台任务契约](../architecture/background-tasks.md)。二者不能视为同一套 runner 契约。

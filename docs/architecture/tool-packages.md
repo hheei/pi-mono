@@ -5,7 +5,7 @@
 ## Ownership
 
 pi-ext-tools 拥有文件读取、grep/find、edit/write 和前台 Bash；pi-bg-bash 拥有后台命令；
-pi-apply-patch 拥有 V4A 补丁；pi-python-eval 拥有 Python kernel；pi-todo 拥有会话任务与提醒。
+pi-apply-patch 拥有 V4A 补丁；pi-python-eval 拥有 Python kernel。
 每个具体 extension 独立安装、只有一个 extension 入口，并拥有自身状态和生命周期。
 这些工具包通过 ext-core 共享基础能力，不直接依赖彼此或 pi-ext-ui。
 
@@ -18,7 +18,7 @@ Pi host 拥有 codemode 与工具注册、发现和 active 集合。具体 exten
 恢复不接管旧 PID、不重跑命令，无法确认的终态保留 unknown。见 [后台任务契约](background-tasks.md)
 与 [Bash 恢复](bash-execution-recovery.md)。
 
-Python kernel 在 session 结束时清理，变量不跨 session 恢复；Todo 的分支恢复和提醒属于 pi-todo。
+Python kernel 在 session 结束时清理，变量不跨 session 恢复。
 apply_patch 的部分成功、取消和发布前冲突检测见 [补丁契约](apply-patch.md)。
 
 工具包拥有参数、结果与展示语义，pi-ext-ui 拥有通用折叠、布局与复制交互。

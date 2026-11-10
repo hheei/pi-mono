@@ -12,19 +12,17 @@
 | `@hheei/pi-bg-bash` | 后台执行、日志、账本和通知 |
 | `@hheei/pi-apply-patch` | V4A 补丁、匹配 Worker、逐 path 发布 |
 | `@hheei/pi-python-eval` | Python kernel、嵌套调用协议、状态清理 |
-| `@hheei/pi-todo` | Todo tool、命令、分支状态、提醒与 footer |
 
 ```bash
 pi install npm:@hheei/pi-ext-tools
 pi install npm:@hheei/pi-bg-bash
 pi install npm:@hheei/pi-apply-patch
 pi install npm:@hheei/pi-python-eval
-pi install npm:@hheei/pi-todo
 ```
 
-各包只依赖共享基础库和自身运行依赖，具体 extension 之间无直接依赖。工具名、参数、defaultActive 和 exposure 保持原样；Loadout 按工具名工作。`apply_patch`、`python_eval`、后台 Bash 与 Todo 仍按原策略 opt-in。`codemode` 属于 Pi host。
+各包只依赖共享基础库和自身运行依赖，具体 extension 之间无直接依赖。工具名、参数、defaultActive 和 exposure 保持原样；Loadout 按工具名工作。`apply_patch`、`python_eval`与后台 Bash 仍按原策略 opt-in。`codemode` 属于 Pi host。
 
-设置位于 `ext_settings.json` 的 `bash`、`applyPatch`、`eval` 分组；Todo 没有独立设置 provider。provider ID 与 origin 归各自工具包所有。
+设置位于 `ext_settings.json` 的 `bash`、`applyPatch`、`eval` 分组。provider ID 与 origin 归各自工具包所有。
 
 ## 文件写入与取消
 
@@ -38,4 +36,4 @@ pi install npm:@hheei/pi-todo
 
 Python 只通过 Pi host `executeTool` 调用允许且 active 的七种嵌套工具；不持有其他包的 definition 或 fallback registry。缺少工具、权限拒绝和取消由 host 路径返回。完整边界见[拆包规格](../architecture/tool-packages.md)。
 
-补丁匹配、部分成功与取消见 [apply_patch 合约](../architecture/apply-patch.md)。Bash 的 unknown、分支收据与进程清理见[后台任务合约](../architecture/background-tasks.md)和[执行恢复](../architecture/bash-execution-recovery.md)。Todo 的分支恢复见 [Todo 文档](../todo/README.md)。
+补丁匹配、部分成功与取消见 [apply_patch 合约](../architecture/apply-patch.md)。Bash 的 unknown、分支收据与进程清理见[后台任务合约](../architecture/background-tasks.md)和[执行恢复](../architecture/bash-execution-recovery.md)。

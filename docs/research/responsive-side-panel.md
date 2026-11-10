@@ -2,7 +2,7 @@
 
 > 取证时间：2026-10-13（`date -I`）。
 > 调研范围：评估"宽终端右侧面板 + 窄终端紧凑摘要"的可行边界与所有权划分。下文记录当时的证据与方案，不构成当前实现规格。
-> 后续决策：用户放弃侧栏、host 补丁与定制 host 分发；实际方案采用原生 status line 合并运行中的 agent 编号和 TODO，已确认的终态报告使用一次性 info entry。当前契约见 [子代理架构](../architecture/pi-subagents.md) 与 [DESIGN.md](../../DESIGN.md)。
+> 后续决策：用户放弃侧栏、host 补丁与定制 host 分发；实际方案采用原生 status line 展示运行中的 agent 数量，已确认的终态报告使用一次性 info entry。当前契约见 [子代理架构](../architecture/pi-subagents.md) 与 [DESIGN.md](../../DESIGN.md)。
 > 证据：全部来自已安装的 1.2.0 制品，未使用 1.1 文档推断。
 
 ### 取证方式与路径约定

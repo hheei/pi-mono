@@ -2162,7 +2162,6 @@ describe("registerCollapsibleToolRenderer & formatTurnFlow", () => {
 		"subagent",
 		"agents_delegate",
 		"bg_bash",
-		"todo",
 		"web_search",
 		"fetch_content",
 		"apply_patch",

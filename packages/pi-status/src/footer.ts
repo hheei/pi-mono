@@ -12,7 +12,6 @@ import {
 /** Pi native status keys owned by other extensions. */
 const AUTO_TITLE_STATUS_KEY = "auto-title";
 const AGENT_STATUS_KEY = "pi-subagents";
-const TODO_STATUS_KEY = "pi-ext-tools:todo";
 
 type FooterFactory = NonNullable<Parameters<ExtensionContext["ui"]["setFooter"]>[0]>;
 export type ReadonlyFooterDataProvider = Parameters<FooterFactory>[2];
@@ -188,7 +187,7 @@ export function layoutTwoColumnRow(
 /**
  * Custom 2-line compact footer:
  * Line 1: path (git)                                            title
- * Line 2: provider/model(level) · N%/100K    agent ids ‧ todo status
+ * Line 2: provider/model(level) · N%/100K    agent count or extension status
  */
 export class CompactFooterComponent implements Component {
 	readonly #extension: ExtensionContext;
@@ -259,25 +258,14 @@ export class CompactFooterComponent implements Component {
 			? `${modelPart} ${this.#theme.fg("dim", "·")} ${contextPart} ${this.#theme.fg("dim", "·")} ${telemetry}`
 			: `${modelPart} ${this.#theme.fg("dim", "·")} ${contextPart}`;
 
-		// Line 2 right: running child agents then TODO, joined by a dim separator. A missing
-		// segment drops the separator with it. Any other extension status is only a fallback,
-		// so auto-title (line 1) and these two keys never leak in twice.
+		// Running child agents take precedence over other extension statuses.
+		// Auto-title belongs to line 1 and must not appear here again.
 		const agentStatus = extensionStatuses.get(AGENT_STATUS_KEY);
-		const todoStatus = extensionStatuses.get(TODO_STATUS_KEY);
-		const statusParts: string[] = [];
-		if (agentStatus !== undefined && agentStatus.trim() !== "") statusParts.push(agentStatus);
-		if (todoStatus !== undefined && todoStatus.trim() !== "") statusParts.push(todoStatus);
-
 		let line2Right =
-			statusParts.length > 0 ? statusParts.join(this.#theme.fg("dim", " ‧ ")) : undefined;
+			agentStatus !== undefined && agentStatus.trim() !== "" ? agentStatus : undefined;
 		if (line2Right === undefined) {
 			for (const [key, value] of extensionStatuses) {
-				if (
-					key !== AUTO_TITLE_STATUS_KEY &&
-					key !== AGENT_STATUS_KEY &&
-					key !== TODO_STATUS_KEY &&
-					value.trim() !== ""
-				) {
+				if (key !== AUTO_TITLE_STATUS_KEY && key !== AGENT_STATUS_KEY && value.trim() !== "") {
 					line2Right = value;
 					break;
 				}
