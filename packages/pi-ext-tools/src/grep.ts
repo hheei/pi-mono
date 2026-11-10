@@ -6,13 +6,12 @@ import {
 	errorMessage,
 	isRecord,
 	runCommand,
-	SEARCH_TIMEOUT_MS,
 	textToolResult,
 	throwIfAborted,
 } from "@hheei/pi-ext-core";
 import { Type } from "typebox";
 import { renderGrepResult } from "./search-renderer.js";
-import { GREP_TIMEOUT_RECOVERY } from "./search-timeout.js";
+import { GREP_TIMEOUT_RECOVERY, SEARCH_TIMEOUT_MS } from "./search-timeout.js";
 
 function accessDeniedDiagnostics(stderr: string): readonly string[] | undefined {
 	const diagnostics = stderr

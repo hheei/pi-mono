@@ -3,11 +3,11 @@ import {
 	type ExtensionAPI,
 	type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
-import { createOptionalToolRenderers, SEARCH_TIMEOUT_MS, textToolResult } from "@hheei/pi-ext-core";
+import { createOptionalToolRenderers, textToolResult } from "@hheei/pi-ext-core";
 import { Type } from "typebox";
 import { filterNativeFindText, nativeFallbackPattern } from "./find-query.js";
 import { renderFindResult } from "./search-renderer.js";
-import { FIND_TIMEOUT_RECOVERY } from "./search-timeout.js";
+import { FIND_TIMEOUT_RECOVERY, SEARCH_TIMEOUT_MS } from "./search-timeout.js";
 
 const FIND_DESCRIPTION =
 	"Fuzzy path and glob search. Matches the whole repo-relative path, frecency-ranked and git-aware. Default limit 30.";

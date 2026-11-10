@@ -126,12 +126,7 @@ export {
 	TELEMETRY_DISMISS_DELAY_MS,
 } from "./response-status.js";
 export { fitRow } from "./row-fit.js";
-export {
-	extractShellCommands,
-	isSearchOnlyCommand,
-	SEARCH_BASH_TIMEOUT_SECONDS,
-	SEARCH_TIMEOUT_MS,
-} from "./search-command.js";
+export { extractShellCommands, isSearchOnlyCommand } from "./search-command.js";
 export type {
 	MemoryCompactorService,
 	ServiceKey,

@@ -1,9 +1,3 @@
-/** Shared wall-clock budget for find/grep. 0 means unlimited in the FFF engine. */
-export const SEARCH_TIMEOUT_MS = 20_000;
-
-/** Default timeout for pure search commands run via bash (SEARCH_TIMEOUT_MS + 5s = 25s). */
-export const SEARCH_BASH_TIMEOUT_SECONDS = SEARCH_TIMEOUT_MS / 1000 + 5;
-
 const SEARCH_BINARIES = new Set([
 	"rg",
 	"ripgrep",

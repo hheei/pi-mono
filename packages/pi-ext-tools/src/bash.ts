@@ -24,12 +24,12 @@ import {
 	formatDuration,
 	isRecord,
 	isSearchOnlyCommand,
-	SEARCH_BASH_TIMEOUT_SECONDS,
 	textToolResult,
 } from "@hheei/pi-ext-core";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { type BashSettings, DEFAULT_BASH_SETTINGS } from "./bash-settings.js";
+import { SEARCH_BASH_TIMEOUT_SECONDS } from "./search-timeout.js";
 
 /** Unexpanded output rows. Matches the request cap so a command and its output weigh the same. */
 const BASH_MAX_BODY_LINES = 10;

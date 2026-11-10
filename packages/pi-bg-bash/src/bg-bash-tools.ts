@@ -6,12 +6,7 @@ import type {
 	ExtensionContext,
 	ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
-import {
-	errorMessage,
-	isSearchOnlyCommand,
-	SEARCH_BASH_TIMEOUT_SECONDS,
-	textToolResult,
-} from "@hheei/pi-ext-core";
+import { errorMessage, isSearchOnlyCommand, textToolResult } from "@hheei/pi-ext-core";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { isTerminalBashStatus } from "./bash-jobs.js";
@@ -22,6 +17,9 @@ import type { BackgroundBashRuntimeState } from "./session-state.js";
 export const BG_BASH_OPTIONAL_TOOL_KEY = "background bash";
 export const BG_BASH_OPTIONAL_TOOL_BULLET =
 	'background bash (query: "bg_bash"): Run long-running shell commands in background (bg_bash_spawn, bg_bash_get, bg_bash_stop).';
+
+/** Background command timeout policy, independent of foreground Bash. */
+const SEARCH_BASH_TIMEOUT_SECONDS = 25;
 
 const SPAWN_BASH_DESCRIPTION =
 	"Start a shell command in the background and return JSON { id, path }, where path is the absolute log file path. The terminal result is delivered automatically via bg-bash-report when the command finishes. Related background Bash tools: bg_bash_get, bg_bash_stop.";
