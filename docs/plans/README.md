@@ -19,4 +19,4 @@
 - [闲置压缩](pi-ext-memory-idle-compaction.md)：尚待核对的设计计划。
 - [Child state LWW](pi-subagents-lww-child-state.md)：待重新评估的提案，不是当前 sqlite 运行时合同。
 - [统一 Agents API 验收](../pi-subagents/unified-api-tickets.md)：跨端、恢复与实机回归。
-- [仓库待办](../TODO.md)：web-access 移除、subagents 重设计与 settings 原子落盘。
+- [仓库待办](../TODO.md)：subagents 重设计与 settings 原子落盘。

@@ -17,12 +17,12 @@ describe("resourceDisplayName", () => {
 		expect(
 			resourceDisplayName({
 				category: "extensions",
-				path: "/agent/npm/node_modules/pi-web-access/dist/index.js",
+				path: "/agent/npm/node_modules/example-extension/dist/index.js",
 				origin: "package",
-				source: "npm:pi-web-access",
-				baseDir: "/agent/npm/node_modules/pi-web-access",
+				source: "npm:example-extension",
+				baseDir: "/agent/npm/node_modules/example-extension",
 			}),
-		).toBe("pi-web-access");
+		).toBe("example-extension");
 	});
 
 	it("keeps the inner folder when a package contributes a nested resource", () => {

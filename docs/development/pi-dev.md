@@ -44,7 +44,6 @@ ln -sfn "$PWD/scripts/pi-dev" ~/.local/bin/pi-dev
 | `pi-status` | `packages/pi-status/dist/extension.js` | 增量构建 TypeScript |
 | `pi-subagents` | `packages/pi-subagents/dist/extension.js` | 增量构建 TypeScript |
 | `pi-loadout` | `packages/pi-loadout/dist/extension.js` | 增量构建 TypeScript |
-| `pi-web-access` | `packages/pi-web-access/dist/extension.js` | 增量构建 TypeScript |
 | `codemode`（内置） | `builtin:codemode` | 无需构建；由 `pi-ext-ui` 通过 `registerToolRenderer` 提供折叠与元工具看板渲染 |
 | `mcp`（内置） | `builtin:mcp` | 无需构建；消费配置文件及 extension 的原生 MCP server 注册 |
 

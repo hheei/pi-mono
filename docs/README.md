@@ -36,7 +36,6 @@ Tools and their execution:
 - [Unified grep architecture](architecture/grep.md): canonical ripgrep match contract, compact rendering, and Output recovery.
 - [Search tools](tools/search.md): the unified file and content search surface.
 - [File tools](ext-tools/README.md): file tool behaviour and the independent tool packages.
-- [Web access](../packages/pi-web-access/README.md): web search, URL/PDF/GitHub extraction, tool names and exposure, and the `webSearch` config section.
 - [Apply Patch result architecture](architecture/apply-patch.md): V4A outcome, jsdiff diagnostics, model recovery, stable diff, and Trace rendering.
 - [Python Eval](architecture/eval.md): the interactive kernel and its execution facts ledger.
 

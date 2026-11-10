@@ -56,7 +56,6 @@ export function createRenderThrottle(render: () => void, intervalMs?: number): R
 | `pi-ext-tools` `bash` `outputStreamer` | 每个 stdout chunk | 100ms 节流；`sink.finish()` 后 `dispose()` |
 | `pi-python-eval` `python_eval` `publish` | 每个 row / printed 片段 | 100ms 节流；execute 的 `finally` 中 `dispose()` |
 | `pi-apply-patch` `apply_patch` `onProgress` | 每个 operation 与阶段切换 | 100ms 节流；execute 的 `finally` 中 `dispose()` |
-| `pi-web-access` activity widget | `activityMonitor.onUpdate` | 100ms 节流；session shutdown 时 `dispose()` |
 | `pi-subagents` footer status | `manager.onChange` | 100ms 节流；resource cleanup 中 `dispose()` |
 | `pi-bg-bash` footer status | `jobs.onTerminal` + `tool_result` | 100ms 节流；resource cleanup 中 `dispose()` |
 

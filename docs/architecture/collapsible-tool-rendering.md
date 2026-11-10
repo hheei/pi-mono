@@ -8,7 +8,7 @@
 - **Module（深模块）**：`ToolView`（位于 `@hheei/pi-ext-ui`），将复杂的鼠标点击热区、三级折叠状态机、导轨分段染色、剪贴板反馈隐藏在一个纯数据驱动的窄接口之后。
 - **Seam（接缝）**：两个真实的接缝——
   1. **组件级 Seam**：各业务 package（如 `pi-ext-tools`, `pi-ext-memory`）直接构造纯声明式的 `ToolViewSpec` 交给 `ToolView`；
-  2. **全局扩展 Seam**：通过 `pi.registerToolRenderer` 为第三方无状态/外部扩展（如 `pi-web-access`、MCP 工具）提供零侵入的 **External Adapter**。
+  2. **全局扩展 Seam**：通过 `pi.registerToolRenderer` 为第三方工具与 MCP 工具提供零侵入的 **External Adapter**。
 - **Deletion Test（删除测试）**：拒绝抽出诸如 `resolveToolStatusIndicator`、`TwoCompartmentFrame`、`MetaToolFrame` 等浅层 pass-through 类或充满闭包的碎片化 helper。如果删除 `ToolView`，所有调用方都必须各自重写点击坐标计算、Ctrl+Click 状态转移、剪贴板定时复位与 ANSI 宽度对齐，证明其具备真实的 **Depth（深度）**。
 
 ---

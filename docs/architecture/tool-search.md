@@ -14,6 +14,12 @@ pi-ext-tools 使用 Pi 可替换内建工具的契约注册同名 tool_search。
 
 host active set 是唯一状态来源。extension 不维护平行的已加载状态，因此重复搜索幂等。tool_search 使用 sequential execution，避免并行调用基于旧 active set 更新时互相覆盖。
 
+## 外部 MCP 工具
+
+网络检索由 Pi host 连接的外部 MCP 服务提供，工具定义、网络执行与服务端资源由该服务拥有。
+MCP 连接、取消与工具声明投递由 Pi host 管理；tool_search 只消费 host 当前工具目录，按既有 exposure 契约查找和激活。
+工具展示复用通用渲染路径，不依赖仓库内的网络扩展。移除本地实现不修改用户已有的 MCP 连接、凭据或 extension settings 文件。
+
 ## 搜索与结果契约
 
 - 搜索内容只包含工具名称、描述和 namespace 元数据，不索引参数 schema。
