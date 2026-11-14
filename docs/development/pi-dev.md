@@ -33,7 +33,6 @@ ln -sfn "$PWD/scripts/pi-dev" ~/.local/bin/pi-dev
 | 扩展 | 入口 | 启动前处理 |
 | --- | --- | --- |
 | `pi-ext-addon` | `packages/pi-ext-addon/dist/extension.js` | 增量构建 TypeScript |
-| `pi-ext-memory` | `packages/pi-ext-memory/dist/extension.js` | 增量构建 TypeScript |
 | `pi-ext-tools` | `packages/pi-ext-tools/dist/extension.js` | 文件工具与前台 Bash |
 | `pi-bg-bash` | `packages/pi-bg-bash/dist/extension.js` | 后台 Bash |
 | `pi-apply-patch` | `packages/pi-apply-patch/dist/extension.js` | 补丁 Worker |
@@ -53,10 +52,14 @@ pi-dev 会话同样受 `defaultTools`（例如 `["+codemode", "+tool_search"]`�
 
 两者配合的方式：`codemode.mode: "only"` 把 `direct` 工具从模型声明中隐藏，只留 codemode 描述里的
 目录；`deferred` 工具既不进声明也不进那个目录，靠 `tool_search` 按查询加载，或由 codemode 脚本通过
-`tools` 全局与 `ALL_TOOLS` 访问。MCP 同样显式加载，支持 memory 的 session-scoped Hindsight 注册，并读取 Pi 的 MCP 配置；其他内置扩展（如 `llama.cpp`）仍保持禁用；需要时用同样的
+`tools` 全局与 `ALL_TOOLS` 访问。MCP 同样显式加载，读取 Pi 的 MCP 配置；session-scoped 的
+Hindsight server 只由显式加载的 `pi-ext-memory` 注册；其他内置扩展（如 `llama.cpp`）仍保持禁用；需要时用同样的
 `--extension builtin:<name>` 显式追加。
 
 `pi-ext-core` 在上述 TypeScript 扩展之前构建，但不会作为扩展加载。
+`pi-ext-memory` 不在固定组合中：需要记忆与压缩时自行构建并显式加载，
+`pnpm --filter @hheei/pi-ext-memory run build && pi-dev --extension packages/pi-ext-memory/dist/extension.js`；
+未加载时 `/om` 不注册，`pi-ext-addon` 的 409 恢复改为剥离失效的 thinking 签名后重试。
 没有包选择环境变量；仅运行某个扩展时，使用[开始使用](../user/getting-started.md)中的直接加载命令。
 
 ## 构建缓存

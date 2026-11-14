@@ -11,9 +11,9 @@ const buildCacheDir = path.join(root, ".pi-dev");
 // Extensions built and loaded automatically by pi-dev.
 // Explicitly excluded from autoloading:
 // - pi-ext-core: shared library, not a standalone extension entry
+// - pi-ext-memory: opt-in extension, load it explicitly when a session needs memory
 const builtPackageNames = [
 	"pi-ext-addon",
-	"pi-ext-memory",
 	"pi-ext-tools",
 	"pi-bg-bash",
 	"pi-apply-patch",
