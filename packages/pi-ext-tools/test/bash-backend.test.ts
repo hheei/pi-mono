@@ -1,5 +1,7 @@
+import { readFile, rm } from "node:fs/promises";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { initTheme } from "@earendil-works/pi-coding-agent";
+import { SPILL_NOTE_PREFIX } from "@hheei/pi-ext-core";
 import { Value } from "typebox/value";
 import { expect, test } from "vitest";
 import { BashInput, registerBashTool } from "../src/bash.js";
@@ -363,4 +365,42 @@ test("bash refuses a command carrying a NUL byte instead of rewriting it", async
 			toolContextFor(),
 		),
 	).rejects.toThrow(/NUL byte \(U\+0000\)/u);
+});
+
+test("bash collapses carriage-return progress bars in finalized output", async (): Promise<void> => {
+	const bash = bashTool();
+	const result = await bash.execute(
+		"bash-collapse-cr",
+		{ command: "printf '10%%\\r50%%\\r100%%\\ncomplete\\n'" },
+		undefined,
+		undefined,
+		toolContextFor(),
+	);
+	const text = result.content[0]?.type === "text" ? result.content[0].text : "";
+	expect(text).toBe("100%\ncomplete\n");
+});
+
+test("bash keeps 1/3 head and 2/3 tail and spills complete output to disk when over budget", async (): Promise<void> => {
+	const bash = bashTool(() => ({ ...DEFAULT_BASH_SETTINGS, bashOutputTailKiB: 2 }));
+	const command =
+		"i=1; while [ $i -le 120 ]; do printf 'row-%03d-%040d\\n' $i 0; i=$((i + 1)); done";
+	const result = await bash.execute(
+		"bash-head-tail-spill",
+		{ command },
+		undefined,
+		undefined,
+		toolContextFor(),
+	);
+	const text = result.content[0]?.type === "text" ? result.content[0].text : "";
+	expect(text).toContain("row-001-");
+	expect(text).toContain("row-120-");
+	expect(text).toContain(SPILL_NOTE_PREFIX);
+	const details = result.details as { truncated?: boolean; fullOutputPath?: string };
+	expect(details.truncated).toBe(true);
+	expect(typeof details.fullOutputPath).toBe("string");
+	const full = await readFile(details.fullOutputPath!, "utf8");
+	expect(full).toContain("row-001-");
+	expect(full).toContain("row-060-");
+	expect(full).toContain("row-120-");
+	await rm(details.fullOutputPath!, { force: true });
 });

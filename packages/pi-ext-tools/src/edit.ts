@@ -19,6 +19,9 @@ import { type Static, Type } from "typebox";
 
 export const MAX_HL_CHARS = 256 * 1024;
 
+/** Maximum numbered-diff characters appended to edit's model-visible text result. */
+export const EDIT_DIFF_SNIPPET_CHARS = 3_000;
+
 export function normalizeLineEndings(text: string): string {
 	if (!text.includes("\r")) return text;
 	return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
@@ -166,6 +169,30 @@ type EditMetrics = {
 	readonly added: number;
 	readonly removed: number;
 };
+
+function withEditDiffText(result: AgentToolResult<unknown>): AgentToolResult<unknown> {
+	if (result.isError === true) return result;
+	const diff =
+		isRecord(result.details) && typeof result.details.diff === "string"
+			? result.details.diff.trimEnd()
+			: "";
+	if (diff === "") return result;
+	const first = result.content[0];
+	if (first === undefined || first.type !== "text") return result;
+	let snippet = diff;
+	if (snippet.length > EDIT_DIFF_SNIPPET_CHARS) {
+		const cut = snippet.lastIndexOf("\n", EDIT_DIFF_SNIPPET_CHARS);
+		const end = cut >= EDIT_DIFF_SNIPPET_CHARS / 2 ? cut : EDIT_DIFF_SNIPPET_CHARS;
+		snippet = `${snippet.slice(0, end)}\n[... diff truncated; read the file to see the rest]`;
+	}
+	return {
+		...result,
+		content: [
+			{ ...first, text: `${first.text}\nChanged lines (- old, + new):\n${snippet}` },
+			...result.content.slice(1),
+		],
+	};
+}
 
 function withEditDetails(
 	result: AgentToolResult<unknown>,
@@ -316,7 +343,7 @@ export function registerEditTool(pi: ExtensionAPI): ToolDefinition {
 			const before = path === "" ? "" : readTextIfSmall(resolved);
 			const result = await baseTool.execute(toolCallId, params, signal, onUpdate, context);
 			const presentation = editPresentation(before, path, operations);
-			return withEditDetails(result, presentation.metrics, presentation.view);
+			return withEditDetails(withEditDiffText(result), presentation.metrics, presentation.view);
 		},
 	};
 	pi.registerTool(tool as ToolDefinition);

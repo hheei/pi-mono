@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import {
 	budgetMultiplier,
 	CHARS_PER_TOKEN,
+	collapseCarriageReturns,
 	DEFAULT_MAX_BYTES,
 	DEFAULT_MAX_TOKENS,
 	fitsOutputBudget,
@@ -97,6 +98,35 @@ describe("tool output budget", () => {
 		expect(firstPath).not.toBe(secondPath);
 		await rm(firstPath, { force: true });
 		await rm(secondPath, { force: true });
+	});
+
+	test("weights truncation 1/3 head and 2/3 tail when both ends have many lines", async () => {
+		const lines = Array.from(
+			{ length: 300 },
+			(_, i) => `line-${String(i + 1).padStart(4, "0")}-${"x".repeat(40)}`,
+		);
+		const text = lines.join("\n");
+		const result = await truncateWithSpill(text, "tt", {
+			maxBytes: 3_000,
+			maxLines: Number.POSITIVE_INFINITY,
+		});
+		expect(result.truncated).toBe(true);
+		const [headPart, tailPart] = result.text.split(SPILL_NOTE_PREFIX);
+		expect(headPart).toContain("line-0001-");
+		expect(tailPart).toContain("line-0300-");
+		// Tail budget is 2/3 vs head 1/3, so tail carries clearly more text than head.
+		const headLines = (headPart ?? "").split("\n").filter((l) => l.startsWith("line-")).length;
+		const tailLines = (tailPart ?? "").split("\n").filter((l) => l.startsWith("line-")).length;
+		expect(headLines).toBeGreaterThan(0);
+		expect(tailLines).toBeGreaterThan(headLines * 1.5);
+		await rm(result.fullOutputPath ?? "", { force: true });
+	});
+
+	test("collapses carriage-return progress frames while preserving CRLF lines", () => {
+		expect(collapseCarriageReturns("plain\nlines")).toBe("plain\nlines");
+		expect(collapseCarriageReturns("a\r\nb\r\n")).toBe("a\nb\n");
+		expect(collapseCarriageReturns("10%\r50%\r100%\ndone\r")).toBe("100%\ndone");
+		expect(collapseCarriageReturns("start\r\r\r")).toBe("start");
 	});
 });
 

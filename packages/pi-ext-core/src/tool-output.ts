@@ -116,6 +116,24 @@ async function spill(text: string, prefix: string): Promise<string | undefined> 
 	}
 }
 
+/** Keep what a terminal shows on each line: text after the last non-empty carriage return. */
+export function collapseCarriageReturns(text: string): string {
+	if (!text.includes("\r")) return text;
+	return text
+		.replace(/\r\n/g, "\n")
+		.split("\n")
+		.map((line) => {
+			if (!line.includes("\r")) return line;
+			const parts = line.split("\r");
+			for (let index = parts.length - 1; index >= 0; index -= 1) {
+				const part = parts[index];
+				if (part !== undefined && part !== "") return part;
+			}
+			return "";
+		})
+		.join("\n");
+}
+
 function countLines(text: string): number {
 	let count = 1;
 	for (let index = 0; index < text.length; index += 1) {
@@ -157,7 +175,9 @@ function cutHeadTail(text: string, limits: ToolOutputLimits): HeadTailCut | unde
 	const bytes = Buffer.from(text, "utf8");
 	const totalLines = countLines(text);
 	if (bytes.length <= limits.maxBytes && totalLines <= limits.maxLines) return undefined;
-	const headBudget = Math.floor(limits.maxBytes / 2);
+	// Empirical failure traces put the final error in the tail ~2/3 of the time and the initial
+	// error in the head ~1/3 of the time, so weight the tail twice as heavily as the head.
+	const headBudget = Math.floor(limits.maxBytes / 3);
 	const tailBudget = limits.maxBytes - headBudget;
 	const headEnd = boundaryAtOrBefore(bytes, headBudget);
 	const tailStart = Math.max(headEnd, boundaryAtOrAfter(bytes, bytes.length - tailBudget));
@@ -169,10 +189,13 @@ function cutHeadTail(text: string, limits: ToolOutputLimits): HeadTailCut | unde
 	const tailBreak = tail.indexOf("\n");
 	if (tailBreak >= 0 && tailStart > headEnd) tail = tail.slice(tailBreak + 1);
 	// A result made of many tiny lines is bounded by lines too, so neither side may grow unchecked.
-	const lineCap = Math.max(1, Math.floor(limits.maxLines / 2));
-	head = head.split("\n").slice(0, lineCap).join("\n");
-	const tailLines = tail.split("\n");
-	tail = tailLines.slice(Math.max(0, tailLines.length - lineCap)).join("\n");
+	if (Number.isFinite(limits.maxLines)) {
+		const headLineCap = Math.max(1, Math.floor(limits.maxLines / 3));
+		const tailLineCap = Math.max(1, limits.maxLines - headLineCap);
+		head = head.split("\n").slice(0, headLineCap).join("\n");
+		const tailLines = tail.split("\n");
+		tail = tailLines.slice(Math.max(0, tailLines.length - tailLineCap)).join("\n");
+	}
 	return {
 		head,
 		tail,

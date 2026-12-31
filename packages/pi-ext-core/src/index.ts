@@ -165,6 +165,7 @@ export type { SpilledOutput, ToolOutputLimits } from "./tool-output.js";
 export {
 	budgetMultiplier,
 	CHARS_PER_TOKEN,
+	collapseCarriageReturns,
 	DEFAULT_MAX_BYTES,
 	DEFAULT_MAX_LINES,
 	DEFAULT_MAX_TOKENS,

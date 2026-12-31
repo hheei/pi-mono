@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { ExtensionToolContext, Theme, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, test, vi } from "vitest";
-import { MAX_HL_CHARS } from "../src/edit.js";
+import { EDIT_DIFF_SNIPPET_CHARS, MAX_HL_CHARS } from "../src/edit.js";
 import piExtToolsExtension from "../src/extension.js";
 import { registerTools } from "../src/tools.js";
 import { toolFor, toolHost } from "./fixtures/harness.js";
@@ -529,7 +529,7 @@ describe("pi-ext-tools catalog", () => {
 			undefined,
 			context,
 		);
-		await edit.execute(
+		const edited = await edit.execute(
 			"edit-1",
 			{ path: "value.txt", edits: [{ oldText: "before", newText: "after" }] },
 			undefined,
@@ -537,5 +537,39 @@ describe("pi-ext-tools catalog", () => {
 			context,
 		);
 		expect(await readFile(join(cwd, "value.txt"), "utf8")).toBe("after\n");
+		const editText = edited.content[0]?.type === "text" ? edited.content[0].text : "";
+		expect(editText).toContain("Changed lines (- old, + new):");
+		expect(editText).toContain("-1 before");
+		expect(editText).toContain("+1 after");
+	});
+
+	test("caps oversized edit diff snippets appended to model-visible text", async (): Promise<void> => {
+		const cwd = await temporaryDirectory();
+		const oldBlock = Array.from({ length: 120 }, (_, i) => `old-line-${i}-${"a".repeat(30)}`).join(
+			"\n",
+		);
+		const newBlock = Array.from({ length: 120 }, (_, i) => `new-line-${i}-${"b".repeat(30)}`).join(
+			"\n",
+		);
+		await writeFile(join(cwd, "big.txt"), `${oldBlock}\n`, "utf8");
+		const host = registeredTools();
+		const context = {
+			cwd,
+			sessionManager: {
+				getSessionId: (): string => "ext-tools-test",
+				getSessionFile: (): undefined => undefined,
+			},
+		} as unknown as ExtensionToolContext;
+		const edit = toolFor(host.tools, "edit");
+		const edited = await edit.execute(
+			"edit-big",
+			{ path: "big.txt", edits: [{ oldText: oldBlock, newText: newBlock }] },
+			undefined,
+			undefined,
+			context,
+		);
+		const editText = edited.content[0]?.type === "text" ? edited.content[0].text : "";
+		expect(editText).toContain("[... diff truncated; read the file to see the rest]");
+		expect(editText.length).toBeLessThan(EDIT_DIFF_SNIPPET_CHARS + 300);
 	});
 });

@@ -18,13 +18,16 @@ import {
 } from "@earendil-works/pi-tui";
 import {
 	agentResultText,
+	type BashOutputResult,
 	BashOutputSink,
+	collapseCarriageReturns,
 	createOptionalToolRenderers,
 	createRenderThrottle,
 	formatDuration,
 	isRecord,
 	isSearchOnlyCommand,
 	textToolResult,
+	truncateWithSpill,
 } from "@hheei/pi-ext-core";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
@@ -139,6 +142,8 @@ function bashAbortedResult(options: {
 	output: string;
 	startedAt?: number;
 	truncated?: boolean;
+	totalLines?: number;
+	fullOutputPath?: string;
 }): BashToolResult {
 	const elapsed =
 		options.startedAt === undefined
@@ -152,6 +157,8 @@ function bashAbortedResult(options: {
 		textToolResult(text, {
 			output: options.output,
 			truncated: options.truncated ?? false,
+			...(options.totalLines === undefined ? {} : { totalLines: options.totalLines }),
+			...(options.fullOutputPath === undefined ? {} : { fullOutputPath: options.fullOutputPath }),
 			error: "aborted",
 		}),
 		{
@@ -173,6 +180,8 @@ function bashTimedOutResult(options: {
 	startedAt: number;
 	timeoutSeconds: number;
 	truncated: boolean;
+	totalLines: number;
+	fullOutputPath?: string;
 }): BashToolResult {
 	const text = bashFailureText(
 		`Command timed out after ${options.timeoutSeconds}s`,
@@ -182,6 +191,8 @@ function bashTimedOutResult(options: {
 		textToolResult(text, {
 			output: options.output,
 			truncated: options.truncated,
+			totalLines: options.totalLines,
+			...(options.fullOutputPath === undefined ? {} : { fullOutputPath: options.fullOutputPath }),
 			timedOut: true,
 			exitCode: 124,
 			outcome: "timeout",
@@ -280,6 +291,59 @@ class BashOutputBody implements Component {
 
 const DEFAULT_BASH_TIMEOUT_SECONDS = 180;
 
+/**
+ * Cap the in-memory full-output buffer so a runaway command cannot exhaust heap before spilling.
+ * Above this ceiling, the finalized output still preserves both the captured head and streamed tail.
+ */
+const MAX_BASH_CAPTURE_BYTES = 16 * 1024 * 1024;
+
+interface FinalizedBashOutput {
+	readonly output: string;
+	readonly truncated: boolean;
+	readonly totalLines: number;
+	readonly fullOutputPath?: string;
+}
+
+async function finalizeBashOutput(
+	capturedChunks: readonly Buffer[],
+	captureOverflowed: boolean,
+	streamed: BashOutputResult,
+	budgetBytes: number,
+): Promise<FinalizedBashOutput> {
+	if (!captureOverflowed) {
+		const collapsed = collapseCarriageReturns(Buffer.concat(capturedChunks).toString("utf8"));
+		const spilled = await truncateWithSpill(collapsed, "bash", {
+			maxBytes: budgetBytes,
+			maxLines: Number.POSITIVE_INFINITY,
+		});
+		return {
+			output: spilled.text,
+			truncated: spilled.truncated,
+			totalLines: streamed.totalLines,
+			...(spilled.fullOutputPath === undefined ? {} : { fullOutputPath: spilled.fullOutputPath }),
+		};
+	}
+	const headBudget = Math.floor(budgetBytes / 3);
+	const tailBudget = budgetBytes - headBudget;
+	const headRaw = collapseCarriageReturns(
+		Buffer.concat(capturedChunks).subarray(0, headBudget).toString("utf8"),
+	);
+	const headBreak = headRaw.lastIndexOf("\n");
+	const head = headBreak >= 0 ? headRaw.slice(0, headBreak + 1) : headRaw;
+	const tailCollapsed = collapseCarriageReturns(streamed.output);
+	const tailRaw = Buffer.from(tailCollapsed, "utf8");
+	let tailStart = Math.max(0, tailRaw.length - tailBudget);
+	while (tailStart < tailRaw.length && ((tailRaw[tailStart] ?? 0) & 0xc0) === 0x80) tailStart += 1;
+	const tailSlice = tailRaw.subarray(tailStart).toString("utf8");
+	const tailBreak = tailSlice.indexOf("\n");
+	const tail = tailBreak >= 0 ? tailSlice.slice(tailBreak + 1) : tailSlice;
+	return {
+		output: `${head}\n… output exceeded ${String(MAX_BASH_CAPTURE_BYTES / (1024 * 1024))}MB capture limit …\n[Full output could not be saved.]\n${tail}`,
+		truncated: true,
+		totalLines: streamed.totalLines,
+	};
+}
+
 export function resolveDefaultBashTimeout(command: string): number {
 	return isSearchOnlyCommand(command) ? SEARCH_BASH_TIMEOUT_SECONDS : DEFAULT_BASH_TIMEOUT_SECONDS;
 }
@@ -295,8 +359,27 @@ async function runForeground(
 	const startedAt = performance.now();
 	const effectiveTimeout = timeoutSeconds ?? resolveDefaultBashTimeout(command);
 	if (signal?.aborted) return Promise.resolve(bashAbortedResult({ output: "" }));
-	const sink = new BashOutputSink(settings.bashOutputTailKiB * 1024);
+	const budgetBytes = settings.bashOutputTailKiB * 1024;
+	const sink = new BashOutputSink(budgetBytes);
 	const update = outputStreamer(sink, onUpdate);
+	const capturedChunks: Buffer[] = [];
+	let capturedBytes = 0;
+	let captureOverflowed = false;
+	const onData = (data: Buffer): void => {
+		update.push(data);
+		if (captureOverflowed || data.byteLength === 0) return;
+		const remaining = MAX_BASH_CAPTURE_BYTES - capturedBytes;
+		if (data.byteLength <= remaining) {
+			capturedChunks.push(Buffer.from(data));
+			capturedBytes += data.byteLength;
+		} else {
+			if (remaining > 0) {
+				capturedChunks.push(Buffer.from(data.subarray(0, remaining)));
+				capturedBytes += remaining;
+			}
+			captureOverflowed = true;
+		}
+	};
 
 	let exitCode: number | null;
 	let timedOut = false;
@@ -308,7 +391,7 @@ async function runForeground(
 				command,
 				context.cwd,
 				{
-					onData: update.push,
+					onData,
 					...(signal === undefined ? {} : { signal }),
 					timeout: effectiveTimeout,
 				},
@@ -316,12 +399,19 @@ async function runForeground(
 		).exitCode;
 	} catch (error) {
 		if (signal?.aborted) {
-			const aborted = sink.finish();
 			update.finish();
+			const aborted = await finalizeBashOutput(
+				capturedChunks,
+				captureOverflowed,
+				sink.finish(),
+				budgetBytes,
+			);
 			return bashAbortedResult({
 				output: aborted.output,
 				startedAt,
 				truncated: aborted.truncated,
+				totalLines: aborted.totalLines,
+				...(aborted.fullOutputPath === undefined ? {} : { fullOutputPath: aborted.fullOutputPath }),
 			});
 		}
 		if (!(error instanceof Error) || !error.message.startsWith("timeout:")) throw error;
@@ -331,11 +421,18 @@ async function runForeground(
 	// The result is the only authority for the finished call, so the streaming window is closed
 	// before it is built: a late repaint would rewrite the settled body.
 	update.finish();
-	const output = sink.finish();
+	const output = await finalizeBashOutput(
+		capturedChunks,
+		captureOverflowed,
+		sink.finish(),
+		budgetBytes,
+	);
 	if (timedOut)
 		return bashTimedOutResult({
 			output: output.output,
 			truncated: output.truncated,
+			totalLines: output.totalLines,
+			...(output.fullOutputPath === undefined ? {} : { fullOutputPath: output.fullOutputPath }),
 			startedAt,
 			timeoutSeconds: effectiveTimeout,
 		});
