@@ -7,7 +7,7 @@ import {
 import { createEvalExecutionFacts } from "./facts.js";
 import { EvalKernelHost } from "./kernel/host.js";
 import type { EvalRunResult, EvalRuntimeHooks } from "./runtime.js";
-import { createEvalSettingsProvider } from "./settings.js";
+import { createEvalSettingsProvider, loadEvalSettings } from "./settings.js";
 
 export interface EvalExecutor {
 	runWithHooks(
@@ -62,17 +62,22 @@ export function registerEvalLifecycle(
 ): void {
 	registerExtensionLifecycle(pi, {
 		key: "@hheei/pi-python-eval",
-		start(context): void {
+		async start(context): Promise<void> {
 			context.resources.add(
 				"eval-settings",
 				registerSettings(createEvalSettingsProvider(), getRuntimeSettingsRegistry(pi)),
 			);
 			if (!pi.getActiveTools().includes("python_eval")) return;
+			const resolvedPythonBin =
+				pythonBin !== undefined
+					? pythonBin
+					: (await loadEvalSettings(context.extension.cwd, { signal: context.signal })).pythonBin;
+			context.signal.throwIfAborted();
 			context.resources.add(
 				"eval-runtime",
 				runtime.start(
 					new EvalKernelHost(context.extension.cwd, {
-						...(pythonBin === undefined ? {} : { pythonBin }),
+						...(resolvedPythonBin === undefined ? {} : { pythonBin: resolvedPythonBin }),
 						facts: createEvalExecutionFacts(context.pi, context.extension.sessionManager),
 					}),
 				),

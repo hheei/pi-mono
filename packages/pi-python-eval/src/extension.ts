@@ -1,7 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { EvalToolBridge } from "./bridge.js";
 import { createEvalRuntime, registerEvalLifecycle } from "./lifecycle.js";
-import { readEvalSettings } from "./settings.js";
 import { registerPythonEvalTool } from "./tool.js";
 
 /**
@@ -13,11 +12,10 @@ import { registerPythonEvalTool } from "./tool.js";
  */
 export default function pythonEvalExtension(pi: ExtensionAPI): void {
 	const runtime = createEvalRuntime();
-	const settings = readEvalSettings();
 	registerPythonEvalTool(
 		pi,
 		runtime.state,
 		new EvalToolBridge((name) => pi.getActiveTools().includes(name)),
 	);
-	registerEvalLifecycle(pi, runtime, settings.pythonBin);
+	registerEvalLifecycle(pi, runtime);
 }

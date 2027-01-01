@@ -1,8 +1,8 @@
 import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { errorMessage } from "@hheei/pi-ext-core";
+import { errorMessage, expandHome } from "@hheei/pi-ext-core";
 import { EvalToolError } from "../bridge.js";
 import type { EvalExecutionFactsStore, EvalFactWrite } from "../facts.js";
 import type { EvalRunResult, EvalRuntimeHooks } from "../runtime.js";
@@ -211,10 +211,10 @@ export class EvalKernelHost {
 			await existing.ready;
 			return;
 		}
-		const command = kernelCommand(language, this.#pythonBin);
+		const command = kernelCommand(language, this.#cwd, this.#pythonBin);
 		const child = spawn(command.file, command.args, {
 			cwd: this.#cwd,
-			env: kernelEnv(),
+			env: kernelEnv(command.venvDir),
 			stdio: ["pipe", "pipe", "pipe"],
 		});
 		let settleReady: () => void = () => undefined;
@@ -411,11 +411,22 @@ export class EvalKernelHost {
 	}
 }
 
+export interface ResolvedPythonInterpreter {
+	readonly file: string;
+	readonly venvDir?: string;
+}
+
 function kernelCommand(
 	_language: EvalLanguage,
+	cwd: string,
 	pythonBin?: string,
-): { file: string; args: string[] } {
-	return { file: pythonBinary(pythonBin), args: ["-u", pythonChild()] };
+): { file: string; args: string[]; venvDir?: string } {
+	const resolved = resolvePythonInterpreter(cwd, pythonBin);
+	return {
+		file: resolved.file,
+		args: ["-u", pythonChild()],
+		...(resolved.venvDir === undefined ? {} : { venvDir: resolved.venvDir }),
+	};
 }
 
 function pythonChild(): string {
@@ -426,18 +437,74 @@ function pythonChild(): string {
 	throw new Error("Python eval kernel script is missing.");
 }
 
-function pythonBinary(explicit?: string): string {
-	const candidates = explicit === undefined ? ["python3", "python"] : [explicit];
-	for (const candidate of candidates) {
-		const probe = spawnSync(
-			candidate,
-			["-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)"],
-			{ stdio: "ignore" },
-		);
-		if (probe.status === 0) return candidate;
+function isUsablePython(candidate: string): boolean {
+	const probe = spawnSync(
+		candidate,
+		["-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)"],
+		{ stdio: "ignore" },
+	);
+	return probe.status === 0;
+}
+
+function inferVenvDir(pythonPath: string): string | undefined {
+	if (!isAbsolute(pythonPath)) return undefined;
+	const binDir = dirname(pythonPath);
+	const venvDir = dirname(binDir);
+	return existsSync(join(venvDir, "pyvenv.cfg")) ? venvDir : undefined;
+}
+
+function venvBinNames(): readonly string[] {
+	return process.platform === "win32" ? ["Scripts/python.exe"] : ["bin/python", "bin/python3"];
+}
+
+function findProjectVenvCandidates(cwd: string): ResolvedPythonInterpreter[] {
+	const candidates: ResolvedPythonInterpreter[] = [];
+	const relBins = venvBinNames();
+	let current = resolve(cwd);
+	for (;;) {
+		const venvDir = join(current, ".venv");
+		for (const rel of relBins) {
+			const candidate = join(venvDir, rel);
+			if (existsSync(candidate)) candidates.push({ file: candidate, venvDir });
+		}
+		const parent = dirname(current);
+		if (parent === current) break;
+		current = parent;
 	}
-	if (explicit !== undefined)
+	return candidates;
+}
+
+/**
+ * Resolves the Python 3.9+ interpreter for a session cwd.
+ *
+ * Explicit `pythonBin` supports `~` and cwd-relative paths (when containing a path separator).
+ * In auto mode (`explicit === undefined`), walks up from `cwd` looking for a usable `.venv`
+ * before falling back to `python3` / `python` on `PATH`.
+ */
+export function resolvePythonInterpreter(
+	cwd: string,
+	explicit?: string,
+): ResolvedPythonInterpreter {
+	if (explicit !== undefined) {
+		const expanded = expandHome(explicit);
+		const candidate =
+			!isAbsolute(expanded) && (expanded.includes("/") || expanded.includes("\\"))
+				? resolve(cwd, expanded)
+				: expanded;
+		if (isUsablePython(candidate)) {
+			const venvDir = inferVenvDir(candidate);
+			return { file: candidate, ...(venvDir === undefined ? {} : { venvDir }) };
+		}
 		throw new Error(`Eval python bin is not a usable Python 3.9+ interpreter: ${explicit}`);
+	}
+
+	for (const candidate of findProjectVenvCandidates(cwd)) {
+		if (isUsablePython(candidate.file)) return candidate;
+	}
+
+	for (const candidate of ["python3", "python"]) {
+		if (isUsablePython(candidate)) return { file: candidate };
+	}
 	throw new Error("Python 3.9+ is required for eval language python.");
 }
 
@@ -468,7 +535,7 @@ const KERNEL_ENV_ALLOW = new Set([
 	"COMSPEC",
 ]);
 
-function kernelEnv(): NodeJS.ProcessEnv {
+function kernelEnv(venvDir?: string): NodeJS.ProcessEnv {
 	const env: NodeJS.ProcessEnv = { PYTHONUNBUFFERED: "1" };
 	for (const [key, value] of Object.entries(process.env)) {
 		if (value === undefined) continue;
@@ -487,6 +554,11 @@ function kernelEnv(): NodeJS.ProcessEnv {
 			upper.startsWith("PI_")
 		)
 			env[key] = value;
+	}
+	if (venvDir !== undefined) {
+		const binDir = join(venvDir, process.platform === "win32" ? "Scripts" : "bin");
+		env.VIRTUAL_ENV = venvDir;
+		env.PATH = env.PATH ? `${binDir}${delimiter}${env.PATH}` : binDir;
 	}
 	return env;
 }

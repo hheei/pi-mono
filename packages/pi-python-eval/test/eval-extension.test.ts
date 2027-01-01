@@ -1,10 +1,11 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import pythonEvalExtension from "../src/extension.js";
+import { EvalKernelHost, resolvePythonInterpreter } from "../src/kernel/host.js";
 import { createEvalRuntime } from "../src/lifecycle.js";
-import { createEvalSettingsProvider, readEvalSettings } from "../src/settings.js";
+import { createEvalSettingsProvider, loadEvalSettings, readEvalSettings } from "../src/settings.js";
 import { createPythonEvalTool, pythonEvalPromptGuidelines } from "../src/tool.js";
 import { toolFor, toolHost } from "./fixtures/harness.js";
 
@@ -87,6 +88,102 @@ describe("Eval settings", () => {
 			expect(readEvalSettings(path)).toEqual({ pythonBin: undefined });
 		} finally {
 			await rm(directory, { recursive: true, force: true });
+		}
+	});
+
+	test("merges project-local pythonBin over global settings and lets empty string reset to auto", async () => {
+		const directory = await mkdtemp(join(tmpdir(), "eval-merged-settings-"));
+		const globalPath = join(directory, "global.json");
+		const projectPath = join(directory, "project.json");
+		try {
+			await writeFile(globalPath, JSON.stringify({ eval: { pythonBin: "/global/python" } }));
+			expect(await loadEvalSettings(directory, { paths: { globalPath, projectPath } })).toEqual({
+				pythonBin: "/global/python",
+			});
+
+			await writeFile(projectPath, JSON.stringify({ eval: { pythonBin: " .venv/bin/python " } }));
+			expect(await loadEvalSettings(directory, { paths: { globalPath, projectPath } })).toEqual({
+				pythonBin: ".venv/bin/python",
+			});
+
+			await writeFile(projectPath, JSON.stringify({ eval: { pythonBin: "" } }));
+			expect(await loadEvalSettings(directory, { paths: { globalPath, projectPath } })).toEqual({
+				pythonBin: undefined,
+			});
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	});
+
+	test("auto-detects .venv in cwd or ancestor, skips broken .venv, and sets VIRTUAL_ENV in kernel", async () => {
+		const root = await mkdtemp(join(tmpdir(), "eval-venv-"));
+		const nested = join(root, "packages", "sub");
+		const venvDir = join(root, ".venv");
+		const binDir = join(venvDir, "bin");
+		const venvPython = join(binDir, "python");
+		const systemPython = resolvePythonInterpreter(tmpdir()).file;
+		const resolvedSystem =
+			systemPython === "python3" || systemPython === "python"
+				? await (async () => {
+						const host = new EvalKernelHost(tmpdir());
+						try {
+							const res = await host.runWithHooks("import sys\nsys.executable", {
+								cwd: tmpdir(),
+								onText() {},
+								onDisplay() {},
+								onBackground() {},
+								async callTool() {
+									throw new Error("unexpected");
+								},
+							});
+							return String(res.value);
+						} finally {
+							host.dispose();
+						}
+					})()
+				: systemPython;
+		try {
+			await mkdir(nested, { recursive: true });
+			await mkdir(binDir, { recursive: true });
+			await writeFile(join(venvDir, "pyvenv.cfg"), "home = /usr/bin\n");
+
+			// A broken .venv interpreter is skipped in auto mode, falling back to PATH.
+			await writeFile(venvPython, "#!/bin/sh\nexit 1\n");
+			await chmod(venvPython, 0o755);
+			expect(resolvePythonInterpreter(nested).venvDir).toBeUndefined();
+
+			// A working .venv interpreter in an ancestor directory is preferred over PATH.
+			await rm(venvPython);
+			await symlink(resolvedSystem, venvPython);
+			expect(resolvePythonInterpreter(nested)).toEqual({ file: venvPython, venvDir });
+
+			// Relative explicit pythonBin resolves against cwd and infers VIRTUAL_ENV.
+			expect(resolvePythonInterpreter(root, ".venv/bin/python")).toEqual({
+				file: venvPython,
+				venvDir,
+			});
+
+			// Real kernel launched in nested subdir inherits VIRTUAL_ENV and venv bin on PATH.
+			const host = new EvalKernelHost(nested);
+			try {
+				const res = await host.runWithHooks(
+					"import os\n(os.environ.get('VIRTUAL_ENV'), os.environ.get('PATH', '').split(os.pathsep)[0])",
+					{
+						cwd: nested,
+						onText() {},
+						onDisplay() {},
+						onBackground() {},
+						async callTool() {
+							throw new Error("unexpected");
+						},
+					},
+				);
+				expect(res.value).toEqual([venvDir, binDir]);
+			} finally {
+				host.dispose();
+			}
+		} finally {
+			await rm(root, { recursive: true, force: true });
 		}
 	});
 });

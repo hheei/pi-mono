@@ -34,6 +34,9 @@ export type { EvalRunResult, EvalRuntimeHooks } from "./runtime.js";
 export {
 	createEvalSettingsProvider,
 	DEFAULT_EVAL_PYTHON_BIN,
+	type EvalSettings,
+	type LoadEvalSettingsOptions,
+	loadEvalSettings,
 	readEvalSettings,
 } from "./settings.js";
 export {
