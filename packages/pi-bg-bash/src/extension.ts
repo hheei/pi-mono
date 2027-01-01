@@ -5,6 +5,7 @@ import {
 	BG_BASH_OPTIONAL_TOOL_KEY,
 	registerBgBashTools,
 } from "./bg-bash-tools.js";
+import { registerBgBashCommands } from "./commands.js";
 import { registerBashInfo } from "./info.js";
 import { createBashRuntime, registerBashLifecycle } from "./session-state.js";
 
@@ -12,6 +13,7 @@ import { createBashRuntime, registerBashLifecycle } from "./session-state.js";
 export default function piBgBashExtension(pi: ExtensionAPI): void {
 	const runtime = createBashRuntime();
 	registerBgBashTools(pi, runtime.state);
+	registerBgBashCommands(pi, runtime.state);
 	registerBashInfo(pi);
 	pi.on("before_agent_start", (event) => {
 		setOptionalToolBullet(

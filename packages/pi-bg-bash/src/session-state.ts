@@ -102,7 +102,10 @@ function startLifecycle(
 	live = owned;
 	slot.jobs = jobs;
 	let stopDelivery = (): void => {};
-	const status = createBashStatus(context.extension.ui, context.signal);
+	const rpcMode = context.extension.mode === "rpc";
+	const status = createBashStatus(context.extension.ui, context.signal, {
+		enableWidget: rpcMode,
+	});
 	// Terminal events and tool results both move the footer, and a command that exits while another
 	// is still streaming used to repaint the footer per event. The footer follows the shared
 	// streaming window; the first change still paints immediately and the last state is never lost.
@@ -134,6 +137,7 @@ function startLifecycle(
 		session: context.extension,
 		signal: context.signal,
 		notify: (message, level) => context.extension.ui.notify(message, level),
+		notifyEvents: rpcMode,
 	});
 }
 

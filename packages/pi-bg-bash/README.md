@@ -17,6 +17,16 @@ dependency, not a separately loaded Pi extension.
 - `bg_bash_stop({ id })` — stops that Bash process tree and returns one confirmation sentence or a
   failure reason.
 
+## Commands & RPC UI
+
+- `/bg-stop [id|all]` — lists active background jobs when called without arguments, or stops one
+  job (full ID, `#shortId`, or `shortId`) or `all` active jobs directly without consuming a model
+  turn.
+- In RPC mode (such as Kettu), active jobs also publish a live plain-text `aboveEditor` widget via
+  `setWidget("pi-bg-bash", ...)` and emit terminal/reminder `notify` cards, while `bg-bash-report`
+  messages wrap notifications in `<background-task-notification>` so RPC hosts classify background
+  follow-up turns cleanly.
+
 All three tools use deferred exposure, are inactive by default, and can be discovered with
 `tool_search` query `bg_bash`. There are no list or wait tools. Progress is bounded runtime context;
 completed output returns through automatic `bg-bash-report` delivery. Progress and automatic notices

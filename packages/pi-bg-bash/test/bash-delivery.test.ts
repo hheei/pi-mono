@@ -38,11 +38,13 @@ function harness(
 		readonly signal?: AbortSignal;
 		readonly jobs?: BashJobRegistry;
 		readonly reports?: readonly { id: string; details: unknown }[];
+		readonly notifyEvents?: boolean;
 	} = {},
 ) {
 	const sent: SentMessage[] = [];
 	const appendEntry = vi.fn<ExtensionAPI["appendEntry"]>();
 	const warnings: string[] = [];
+	const notifications: Array<{ message: string; level: string }> = [];
 	const handlers = new Map<string, Set<(payload: unknown) => void>>();
 	let failure: Error | undefined;
 	let synchronousObservation = false;
@@ -122,7 +124,11 @@ function harness(
 		jobs,
 		session,
 		...(options.signal === undefined ? {} : { signal: options.signal }),
-		notify: (message) => warnings.push(message),
+		...(options.notifyEvents === undefined ? {} : { notifyEvents: options.notifyEvents }),
+		notify: (message, level) => {
+			warnings.push(message);
+			notifications.push({ message, level });
+		},
 	});
 	const children: MockChild[] = [];
 	const directories: string[] = [];
@@ -168,6 +174,7 @@ function harness(
 		sent,
 		appendEntry,
 		warnings,
+		notifications,
 		stop,
 		start,
 		finish,
@@ -590,4 +597,42 @@ test("reminder respects branch, retries rejection and never consumes terminal de
 	await current.finish(running, "finished later");
 	expect(current.sent).toHaveLength(2);
 	expect(current.sent[1]?.content).toContain("finished later");
+});
+
+test("wraps terminal and reminder model messages in <background-task-notification> and emits RPC notices when enabled", async () => {
+	vi.useFakeTimers();
+	const current = harness({ notifyEvents: true });
+	const running = current.start("long task", undefined, true);
+	await vi.advanceTimersByTimeAsync(BASH_IDLE_NOTICE_MS);
+	expect(current.sent).toHaveLength(1);
+	expect(current.sent[0]?.content).toMatch(
+		/^<background-task-notification>\n<event>idle<\/event>\n/u,
+	);
+	expect(current.sent[0]?.content).not.toContain("<status>");
+	expect(current.sent[0]?.content).toMatch(/\n<\/background-task-notification>$/u);
+	expect(current.notifications.at(-1)).toMatchObject({
+		level: "info",
+		message: expect.stringContaining("idle for"),
+	});
+	// TUI custom entries stay plain without XML wrapper tags.
+	expect(current.appendEntry).toHaveBeenLastCalledWith(
+		"bg-bash-info",
+		expect.objectContaining({
+			kind: "idle",
+			message: expect.not.stringContaining("<background-task-notification>"),
+		}),
+	);
+
+	await current.finish(running, "boom", 2);
+	expect(current.sent).toHaveLength(2);
+	expect(current.sent[1]?.content).toMatch(
+		/^<background-task-notification>\n<status>failed<\/status>\n/u,
+	);
+	expect(current.sent[1]?.content).not.toContain("<event>");
+	expect(current.sent[1]?.content).toMatch(/\n<\/background-task-notification>$/u);
+	expect(current.notifications.at(-1)).toMatchObject({
+		level: "error",
+		message: expect.stringContaining("exit 2 · long task"),
+	});
+	expect(current.notifications.at(-1)?.message).toContain("log: ");
 });

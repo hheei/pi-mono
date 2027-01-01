@@ -7,6 +7,7 @@ export {
 	BG_BASH_OPTIONAL_TOOL_KEY,
 	registerBgBashTools,
 } from "./bg-bash-tools.js";
+export { BG_STOP_COMMAND, registerBgBashCommands } from "./commands.js";
 export { default } from "./extension.js";
 export {
 	type BackgroundBashRuntimeState,

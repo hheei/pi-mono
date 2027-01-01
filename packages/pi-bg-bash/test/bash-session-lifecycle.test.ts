@@ -37,16 +37,21 @@ afterEach(async () => {
 });
 
 /** One extension session: the lifecycle handlers Pi would call, over a real settings registry. */
-function lifecycle(existing?: SessionManager): Lifecycle {
+function lifecycle(existing?: SessionManager, mode: "tui" | "rpc" = "tui"): Lifecycle {
 	const directory = ledgerTemporaryDirectory("pi-bash-lifecycle-");
 	const host = toolHost();
 	const handlers = new Map<string, (event: unknown, context: unknown) => Promise<void> | void>();
 	const warnings: string[] = [];
 	const manager = existing ?? SessionManager.create(process.cwd(), directory);
 	const context = {
+		mode,
 		sessionManager: manager,
 		isIdle: () => true,
-		ui: { notify: (message: string) => void warnings.push(message), setStatus: vi.fn() },
+		ui: {
+			notify: (message: string) => void warnings.push(message),
+			setStatus: vi.fn(),
+			setWidget: vi.fn(),
+		},
 		cwd: process.cwd(),
 	} as unknown as ExtensionToolContext;
 	const pi = {
@@ -272,4 +277,39 @@ test("a registry dispose is awaited, so shutdown never returns with a live tree"
 	// The process reported its exit before dispose resolved, so no record survives teardown.
 	expect(jobs.get(started.id)).toBeUndefined();
 	expect(jobs.pendingDeliveries()).toEqual([]);
+});
+
+test("rpc mode publishes aboveEditor widget while jobs run and emits terminal UI notices", async () => {
+	const current = lifecycle(undefined, "rpc");
+	await current.start();
+	const spawn = toolFor(current.tools, "bg_bash_spawn");
+	const started = await spawn.execute(
+		"call",
+		{ command: "sleep 30" },
+		undefined,
+		undefined,
+		current.context,
+	);
+	expect(started).not.toMatchObject({ isError: true });
+	const { id } = started.details as { id: string };
+	await current.fire("tool_result");
+	await vi.waitFor(() =>
+		expect(current.context.ui.setWidget).toHaveBeenLastCalledWith(
+			"pi-bg-bash",
+			expect.arrayContaining([
+				"Background Bash (1 running) · /bg-stop <id|all>",
+				expect.stringContaining("sleep 30"),
+			]),
+			{ placement: "aboveEditor" },
+		),
+	);
+
+	current.jobs()?.stop(id);
+	await current.jobs()?.waitFor(id);
+	await vi.waitFor(() =>
+		expect(current.warnings.some((msg) => msg.includes("stopped · sleep 30"))).toBe(true),
+	);
+	await vi.waitFor(() =>
+		expect(current.context.ui.setWidget).toHaveBeenLastCalledWith("pi-bg-bash", undefined),
+	);
 });

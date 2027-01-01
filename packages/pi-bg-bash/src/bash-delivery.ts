@@ -7,6 +7,7 @@ import {
 } from "@hheei/pi-ext-core";
 import type { BashJobRegistry, BashJobReminder, BashTerminalEvent } from "./bash-jobs.js";
 import { appendBashInfo } from "./info.js";
+import { formatBashId } from "./status.js";
 
 /** Custom message type used for one Bash notification per batch. */
 export const BASH_TERMINAL_CUSTOM_TYPE = "bg-bash-report";
@@ -23,6 +24,14 @@ export const MAX_NOTIFICATION_BATCH_ENTRIES = 8;
 const ENTRY_JOIN_BYTES = 2;
 /** Marker kept when the inline output had to be cut. */
 const OMITTED_MARKER = "… (earlier output omitted)";
+const NOTIFICATION_OPEN = "<background-task-notification>";
+const NOTIFICATION_CLOSE = "</background-task-notification>";
+/** Upper bound on wrapper tags (`<background-task-notification>\n<status>...</status>\n...\n</background-task-notification>`). */
+const TERMINAL_WRAPPER_RESERVE_BYTES =
+	Buffer.byteLength(
+		`${NOTIFICATION_OPEN}\n<status>completed</status>\n\n${NOTIFICATION_CLOSE}`,
+		"utf8",
+	) + 16;
 
 function byteSize(text: string): number {
 	return Buffer.byteLength(text, "utf8");
@@ -52,7 +61,12 @@ export interface BashDeliveryOptions {
 	/** Session context captured at lifecycle start; reads parent idleness and the current branch. */
 	readonly session: ExtensionContext;
 	readonly signal?: AbortSignal;
-	readonly notify: (message: string, level: "info" | "warning") => void;
+	readonly notify: (message: string, level: "info" | "warning" | "error") => void;
+	/**
+	 * Emit concise UI notifications for terminal results and reminders (used in RPC mode where
+	 * custom TUI entry renderers are not shown).
+	 */
+	readonly notifyEvents?: boolean;
 }
 
 /**
@@ -69,6 +83,7 @@ export interface BashDeliveryOptions {
  */
 export function startBashDelivery(options: BashDeliveryOptions): () => void {
 	const { pi, jobs, session, notify } = options;
+	const notifyEvents = options.notifyEvents === true;
 	const reported = new Set<string>();
 	const held = new Set<string>();
 	const reminders = new Map<string, BashJobReminder>();
@@ -93,11 +108,12 @@ export function startBashDelivery(options: BashDeliveryOptions): () => void {
 		for (const [index, event] of notices.entries()) {
 			const wake =
 				triggerTurn && (!session.isIdle() || (ready.length === 0 && index === notices.length - 1));
+			const plain = reminderText(event);
 			try {
 				pi.sendMessage(
 					{
 						customType: BASH_TERMINAL_CUSTOM_TYPE,
-						content: reminderText(event),
+						content: wrapReminderNotification(event, plain),
 						display: false,
 						details: { kind: event.kind, jobId: event.job.id },
 					},
@@ -105,13 +121,14 @@ export function startBashDelivery(options: BashDeliveryOptions): () => void {
 				);
 				if (reminders.get(event.job.id) === event) reminders.delete(event.job.id);
 				try {
-					appendBashInfo(pi, event, reminderText(event));
+					appendBashInfo(pi, event, plain);
 				} catch (error) {
 					notify(
 						`Background Bash reminder UI entry failed for ${event.job.id}: ${errorMessage(error)}`,
 						"warning",
 					);
 				}
+				if (notifyEvents) notify(reminderNotice(event), "info");
 			} catch (error) {
 				notify(
 					`Background Bash reminder delivery failed for ${event.job.id}: ${errorMessage(error)}`,
@@ -169,7 +186,8 @@ export function startBashDelivery(options: BashDeliveryOptions): () => void {
 	const submit = (events: readonly BashTerminalEvent[], triggerTurn: boolean): void => {
 		const batch = `bash-batch-${crypto.randomUUID().slice(0, 8)}`;
 		const ids = events.map((event) => event.id);
-		const content = events.map(notificationText).join("\n\n");
+		const texts = events.map(notificationText);
+		const content = wrapTerminalNotification(events, texts.join("\n\n"));
 		// Mark before sending so a synchronous message lifecycle event cannot observe a record that
 		// still looks undelivered.
 		jobs.markSubmitted(ids, batch);
@@ -193,15 +211,16 @@ export function startBashDelivery(options: BashDeliveryOptions): () => void {
 				},
 				{ deliverAs: "steer", triggerTurn },
 			);
-			for (const event of events) {
+			for (const [index, event] of events.entries()) {
 				try {
-					appendBashInfo(pi, event, notificationText(event));
+					appendBashInfo(pi, event, texts[index] ?? notificationText(event));
 				} catch (error) {
 					notify(
 						`Background Bash UI entry failed for ${event.id}: ${errorMessage(error)}`,
 						"warning",
 					);
 				}
+				if (notifyEvents) notify(terminalNotice(event), terminalNoticeLevel(event));
 			}
 		} catch (error) {
 			jobs.requeue(batch);
@@ -370,6 +389,57 @@ function trailerLines(event: BashTerminalEvent): string[] {
 	return lines;
 }
 
+function terminalBatchStatus(events: readonly BashTerminalEvent[]): string {
+	if (events.length === 1) return events[0]?.status ?? "completed";
+	if (events.some((event) => event.status === "failed" || event.status === "unknown"))
+		return "failed";
+	if (events.some((event) => event.status === "timed_out")) return "timed_out";
+	if (events.some((event) => event.status === "cancelled")) return "cancelled";
+	return "completed";
+}
+
+/**
+ * Wraps terminal reports in `<background-task-notification>` with `<status>` so RPC hosts that
+ * classify background task completions recognize the follow-up turn as background-resumed.
+ */
+function wrapTerminalNotification(events: readonly BashTerminalEvent[], body: string): string {
+	return `${NOTIFICATION_OPEN}\n<status>${terminalBatchStatus(events)}</status>\n${body}\n${NOTIFICATION_CLOSE}`;
+}
+
+/**
+ * Wraps ongoing idle/heartbeat reminders in `<background-task-notification>` with `<event>` (no
+ * `<status>`) so RPC hosts recognize an ongoing monitor notice rather than task completion.
+ */
+function wrapReminderNotification(event: BashJobReminder, body: string): string {
+	return `${NOTIFICATION_OPEN}\n<event>${event.kind}</event>\n${body}\n${NOTIFICATION_CLOSE}`;
+}
+
+function terminalNoticeLevel(event: BashTerminalEvent): "info" | "warning" | "error" {
+	if (event.status === "failed" || event.status === "unknown") return "error";
+	if (event.status === "timed_out" || event.status === "cancelled") return "warning";
+	return "info";
+}
+
+function terminalNotice(event: BashTerminalEvent): string {
+	const lines = [
+		`Background Bash ${formatBashId(event.id)} ${statusLabel(event)} · ${event.purpose}`,
+	];
+	if (event.diagnostic !== undefined) lines.push(event.diagnostic);
+	if (event.logPath !== undefined) lines.push(`log: ${event.logPath}`);
+	return lines.join("\n");
+}
+
+function reminderNotice(event: BashJobReminder): string {
+	const elapsed = Math.max(0, Math.round((Date.now() - event.job.startedAt) / 1000));
+	const reason =
+		event.kind === "idle"
+			? `idle for ${String(elapsed)}s without output`
+			: `still running (${String(elapsed)}s)`;
+	const lines = [`Background Bash ${formatBashId(event.job.id)} ${reason} · ${event.job.purpose}`];
+	if (event.job.logPath !== undefined) lines.push(`log: ${event.job.logPath}`);
+	return lines.join("\n");
+}
+
 /**
  * One entry of a notification. The header, trailer and the cut marker are reserved first, so the
  * inline output only gets the bytes that are left and the assembled entry stays inside the bound it
@@ -379,7 +449,12 @@ function notificationText(event: BashTerminalEvent): string {
 	const header = `[${event.id}: ${event.purpose} · ${statusLabel(event)}]`;
 	const trailer = trailerLines(event);
 	const fixed = byteSize(header) + byteSize(trailer.join("\n")) + trailer.length + 2;
-	const budget = MAX_NOTIFICATION_BATCH_BYTES - ENTRY_JOIN_BYTES - fixed - byteSize(OMITTED_MARKER);
+	const budget =
+		MAX_NOTIFICATION_BATCH_BYTES -
+		TERMINAL_WRAPPER_RESERVE_BYTES -
+		ENTRY_JOIN_BYTES -
+		fixed -
+		byteSize(OMITTED_MARKER);
 	const body = event.output.trimEnd();
 	const lines = [header];
 	if (body !== "") {
@@ -394,12 +469,13 @@ function notificationText(event: BashTerminalEvent): string {
 
 /** Splits ready results so one merged message stays inside the aggregate bound. */
 function batchEvents(events: readonly BashTerminalEvent[]): BashTerminalEvent[][] {
+	const maxBodyBytes = MAX_NOTIFICATION_BATCH_BYTES - TERMINAL_WRAPPER_RESERVE_BYTES;
 	const batches: BashTerminalEvent[][] = [];
 	let batch: BashTerminalEvent[] = [];
 	let size = 0;
 	for (const event of events) {
 		const cost = byteSize(notificationText(event)) + ENTRY_JOIN_BYTES;
-		if (batch.length > 0 && size + cost > MAX_NOTIFICATION_BATCH_BYTES) {
+		if (batch.length > 0 && size + cost > maxBodyBytes) {
 			batches.push(batch);
 			batch = [];
 			size = 0;
