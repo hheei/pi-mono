@@ -7,7 +7,7 @@ import {
 } from "@hheei/pi-ext-core";
 import type { BashJobRegistry, BashJobReminder, BashTerminalEvent } from "./bash-jobs.js";
 import { appendBashInfo } from "./info.js";
-import { formatBashId } from "./status.js";
+import { compactBashCommand, formatBashId } from "./status.js";
 
 /** Custom message type used for one Bash notification per batch. */
 export const BASH_TERMINAL_CUSTOM_TYPE = "bg-bash-report";
@@ -67,6 +67,13 @@ export interface BashDeliveryOptions {
 	 * custom TUI entry renderers are not shown).
 	 */
 	readonly notifyEvents?: boolean;
+	/**
+	 * Reconcile startup receipts silently instead of flushing pending restored reports with
+	 * `triggerTurn: true` during `session_start`. In RPC mode, lazy-started hosts send the user's
+	 * prompt immediately after startup; deferring restored reports until `agent_start` avoids
+	 * racing that first prompt (`Agent is already processing`).
+	 */
+	readonly deferInitialFlush?: boolean;
 }
 
 /**
@@ -283,7 +290,12 @@ export function startBashDelivery(options: BashDeliveryOptions): () => void {
 		if (disposed || options.signal?.aborted) return;
 		schedule(true);
 	});
-	schedule(false);
+	if (options.deferInitialFlush === true) {
+		const branch = readBranch(session);
+		if (branch !== undefined) jobs.reconcileRecorded(branch.receipts, false);
+	} else {
+		schedule(false);
+	}
 
 	return () => {
 		disposed = true;
@@ -422,22 +434,16 @@ function terminalNoticeLevel(event: BashTerminalEvent): "info" | "warning" | "er
 
 function terminalNotice(event: BashTerminalEvent): string {
 	const lines = [
-		`Background Bash ${formatBashId(event.id)} ${statusLabel(event)} · ${event.purpose}`,
+		`bg ${formatBashId(event.id)} ${statusLabel(event)} · ${compactBashCommand(event.purpose)}`,
 	];
 	if (event.diagnostic !== undefined) lines.push(event.diagnostic);
-	if (event.logPath !== undefined) lines.push(`log: ${event.logPath}`);
 	return lines.join("\n");
 }
 
 function reminderNotice(event: BashJobReminder): string {
 	const elapsed = Math.max(0, Math.round((Date.now() - event.job.startedAt) / 1000));
-	const reason =
-		event.kind === "idle"
-			? `idle for ${String(elapsed)}s without output`
-			: `still running (${String(elapsed)}s)`;
-	const lines = [`Background Bash ${formatBashId(event.job.id)} ${reason} · ${event.job.purpose}`];
-	if (event.job.logPath !== undefined) lines.push(`log: ${event.job.logPath}`);
-	return lines.join("\n");
+	const reason = event.kind === "idle" ? `idle ${String(elapsed)}s` : `running ${String(elapsed)}s`;
+	return `bg ${formatBashId(event.job.id)} ${reason} · ${compactBashCommand(event.job.purpose)}`;
 }
 
 /**

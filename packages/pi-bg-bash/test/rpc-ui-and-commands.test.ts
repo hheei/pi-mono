@@ -11,6 +11,7 @@ import type { BackgroundBashRuntimeState } from "../src/session-state.js";
 import {
 	BASH_STATUS_KEY,
 	BASH_WIDGET_KEY,
+	compactBashCommand,
 	createBashStatus,
 	formatBashWidget,
 	formatElapsed,
@@ -102,7 +103,7 @@ test("formatElapsed renders seconds, minutes and hours compactly", () => {
 	expect(formatElapsed(8100)).toBe("2h15m");
 });
 
-test("formatBashWidget lists active jobs with log paths and caps dense lists", () => {
+test("formatBashWidget renders minimal one-line-per-job summaries without log paths and caps dense lists", () => {
 	const jobs = new BashJobRegistry();
 	registries.push(jobs);
 	expect(formatBashWidget(jobs)).toBeUndefined();
@@ -110,19 +111,22 @@ test("formatBashWidget lists active jobs with log paths and caps dense lists", (
 	const logDir = ledgerTemporaryDirectory("pi-widget-");
 	dirs.push(logDir);
 	const logPath = join(logDir, "run.log");
-	const first = spawnJob(jobs, "pytest -q", { logPath });
+	const first = spawnJob(jobs, "cd /some/deep/project && pytest -q", { logPath });
 	const lines = formatBashWidget(jobs, Date.now() + 65_000);
-	expect(lines).toEqual([
-		"Background Bash (1 running) · /bg-stop <id|all>",
-		`#${first.id.replace(/^bash-/u, "")} [running] 1m05s · pytest -q`,
-		`  log: ${logPath}`,
+	expect(lines).toEqual([`#${first.id.replace(/^bash-/u, "")} · 1m05s · pytest -q`]);
+	expect(compactBashCommand("cd /a/b && cd /c && python3 run.py")).toBe("python3 run.py");
+	expect(compactBashCommand("cd /only/dir")).toBe("cd /only/dir");
+
+	jobs.stop(first.id);
+	expect(formatBashWidget(jobs, Date.now() + 65_000)).toEqual([
+		`#${first.id.replace(/^bash-/u, "")} · stopping · 1m05s · pytest -q`,
 	]);
 
-	// Exceeding the 16-job cap omits per-job log lines and summarizes the tail.
-	for (let index = 0; index < 17; index++) spawnJob(jobs, `job-${index}`, { logPath });
+	// Exceeding the 6-job cap summarizes the tail cleanly.
+	for (let index = 0; index < 7; index++) spawnJob(jobs, `job-${index}`, { logPath });
 	const dense = formatBashWidget(jobs, Date.now());
-	expect(dense?.[0]).toBe("Background Bash (18 running) · /bg-stop <id|all>");
-	expect(dense?.some((line) => line.includes("  log:"))).toBe(false);
+	expect(dense).toHaveLength(7);
+	expect(dense?.some((line) => line.includes("log:"))).toBe(false);
 	expect(dense?.at(-1)).toBe("… +2 more");
 });
 
@@ -149,10 +153,7 @@ test("createBashStatus publishes aboveEditor widget on tick in RPC mode and clea
 	expect(setStatus).toHaveBeenLastCalledWith(BASH_STATUS_KEY, "bash x1");
 	expect(setWidget).toHaveBeenLastCalledWith(
 		BASH_WIDGET_KEY,
-		expect.arrayContaining([
-			"Background Bash (1 running) · /bg-stop <id|all>",
-			expect.stringContaining("[running] 0s · sleep 30"),
-		]),
+		[expect.stringContaining("· 0s · sleep 30")],
 		{ placement: "aboveEditor" },
 	);
 
@@ -160,7 +161,7 @@ test("createBashStatus publishes aboveEditor widget on tick in RPC mode and clea
 	vi.advanceTimersByTime(1_000);
 	expect(setWidget).toHaveBeenLastCalledWith(
 		BASH_WIDGET_KEY,
-		expect.arrayContaining([expect.stringContaining("[running] 5s · sleep 30")]),
+		[expect.stringContaining("· 5s · sleep 30")],
 		{ placement: "aboveEditor" },
 	);
 

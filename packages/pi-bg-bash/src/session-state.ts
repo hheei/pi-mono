@@ -138,6 +138,7 @@ function startLifecycle(
 		signal: context.signal,
 		notify: (message, level) => context.extension.ui.notify(message, level),
 		notifyEvents: rpcMode,
+		deferInitialFlush: rpcMode,
 	});
 }
 

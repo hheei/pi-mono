@@ -6,13 +6,27 @@ export const BASH_STATUS_KEY = "pi-bg-bash";
 export const BASH_WIDGET_KEY = "pi-bg-bash";
 
 const DEFAULT_WIDGET_TICK_MS = 1_000;
-const MAX_WIDGET_JOBS = 16;
-const MAX_WIDGET_JOBS_WITH_LOG = 8;
-const MAX_WIDGET_PURPOSE_CHARS = 120;
+const MAX_WIDGET_JOBS = 6;
+const MAX_WIDGET_COMMAND_CHARS = 60;
+const LEADING_CD_CHAIN_RE = /^(?:cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s*(?:&&|;)\s*)+/u;
 
 /** Display shorthand only; commands and tools still use the full job id. */
 export function formatBashId(id: string): string {
 	return `#${id.replace(/^bash-/u, "")}`;
+}
+
+/** Compact single-line command label for widgets and UI notices; strips noisy leading `cd ... &&`. */
+export function compactBashCommand(command: string, maxChars = MAX_WIDGET_COMMAND_CHARS): string {
+	const firstLine =
+		command
+			.split("\n")
+			.find((candidate) => candidate.trim() !== "")
+			?.replace(/\s+/gu, " ")
+			.trim() ?? "";
+	if (firstLine === "") return "background command";
+	const stripped = firstLine.replace(LEADING_CD_CHAIN_RE, "").trim();
+	const display = stripped === "" ? firstLine : stripped;
+	return truncateLine(display, maxChars);
 }
 
 /** Compact duration label for status widgets and command listings. */
@@ -44,8 +58,8 @@ export function formatBashStatus(jobs: BashJobRegistry, theme?: ThemeLike): stri
 }
 
 /**
- * Plain-text widget lines for RPC hosts (such as Kettu's `ExtensionWidgets` above the editor).
- * Returns `undefined` when no background jobs are active so the host collapses the widget.
+ * Minimal one-line-per-job widget for RPC hosts (such as Kettu's `ExtensionWidgets` above the
+ * editor). Returns `undefined` when no background jobs are active so the host collapses the widget.
  */
 export function formatBashWidget(
 	jobs: BashJobRegistry,
@@ -53,14 +67,16 @@ export function formatBashWidget(
 ): string[] | undefined {
 	const running = activeJobs(jobs);
 	if (running.length === 0) return undefined;
-	const lines = [`Background Bash (${String(running.length)} running) · /bg-stop <id|all>`];
-	const showLog = running.length <= MAX_WIDGET_JOBS_WITH_LOG;
+	const lines: string[] = [];
 	const shown = running.slice(0, MAX_WIDGET_JOBS);
 	for (const job of shown) {
 		const elapsed = formatElapsed(Math.round((now - job.startedAt) / 1000));
-		const purpose = truncateLine(job.purpose, MAX_WIDGET_PURPOSE_CHARS);
-		lines.push(`${formatBashId(job.id)} [${job.status}] ${elapsed} · ${purpose}`);
-		if (showLog && job.logPath !== undefined) lines.push(`  log: ${job.logPath}`);
+		const summary = compactBashCommand(job.purpose, MAX_WIDGET_COMMAND_CHARS);
+		const prefix =
+			job.status === "stopping"
+				? `${formatBashId(job.id)} · stopping · ${elapsed}`
+				: `${formatBashId(job.id)} · ${elapsed}`;
+		lines.push(`${prefix} · ${summary}`);
 	}
 	const omitted = running.length - shown.length;
 	if (omitted > 0) lines.push(`… +${String(omitted)} more`);

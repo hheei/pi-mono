@@ -39,6 +39,7 @@ function harness(
 		readonly jobs?: BashJobRegistry;
 		readonly reports?: readonly { id: string; details: unknown }[];
 		readonly notifyEvents?: boolean;
+		readonly deferInitialFlush?: boolean;
 	} = {},
 ) {
 	const sent: SentMessage[] = [];
@@ -125,6 +126,9 @@ function harness(
 		session,
 		...(options.signal === undefined ? {} : { signal: options.signal }),
 		...(options.notifyEvents === undefined ? {} : { notifyEvents: options.notifyEvents }),
+		...(options.deferInitialFlush === undefined
+			? {}
+			: { deferInitialFlush: options.deferInitialFlush }),
 		notify: (message, level) => {
 			warnings.push(message);
 			notifications.push({ message, level });
@@ -612,7 +616,7 @@ test("wraps terminal and reminder model messages in <background-task-notificatio
 	expect(current.sent[0]?.content).toMatch(/\n<\/background-task-notification>$/u);
 	expect(current.notifications.at(-1)).toMatchObject({
 		level: "info",
-		message: expect.stringContaining("idle for"),
+		message: expect.stringMatching(/^bg #.+ idle \d+s · long task$/u),
 	});
 	// TUI custom entries stay plain without XML wrapper tags.
 	expect(current.appendEntry).toHaveBeenLastCalledWith(
@@ -632,7 +636,52 @@ test("wraps terminal and reminder model messages in <background-task-notificatio
 	expect(current.sent[1]?.content).toMatch(/\n<\/background-task-notification>$/u);
 	expect(current.notifications.at(-1)).toMatchObject({
 		level: "error",
-		message: expect.stringContaining("exit 2 · long task"),
+		message: expect.stringMatching(/^bg #.+ exit 2 · long task$/u),
 	});
-	expect(current.notifications.at(-1)?.message).toContain("log: ");
+	expect(current.notifications.at(-1)?.message).not.toContain("log: ");
+});
+
+test("deferInitialFlush holds restored startup reports until agent_start so RPC prompts never race", async () => {
+	const directory = ledgerTemporaryDirectory("pi-delivery-defer-");
+	const ledger = new BashExecutionLedger(join(directory, "bash.sqlite"));
+	ledger.save(
+		{
+			id: "bash-old-stopped",
+			command: "cd /tmp/work && python3 run.py",
+			purpose: "cd /tmp/work && python3 run.py",
+			cwd: process.cwd(),
+			status: "cancelled",
+			exitCode: null,
+			startedAt: 1,
+			endedAt: 2,
+			timedOut: false,
+			output: "interrupted",
+			truncated: false,
+		},
+		true,
+	);
+	const jobs = new BashJobRegistry(undefined, { ledger, onError: () => undefined });
+	const current = harness({ jobs, deferInitialFlush: true, notifyEvents: true });
+	cleanups.push(async () => {
+		await jobs.dispose();
+		ledger.close();
+		rmSync(directory, { recursive: true, force: true });
+	});
+	await Promise.resolve();
+	await Promise.resolve();
+	// Startup stays idle so the RPC host's initial prompt can start without colliding.
+	expect(current.sent).toHaveLength(0);
+	expect(current.notifications).toHaveLength(0);
+	expect(jobs.pendingDeliveries().map((event) => event.id)).toEqual(["bash-old-stopped"]);
+
+	// Once the user's prompt starts the agent, restored reports ride in cleanly via steer.
+	current.setIdle(false);
+	current.emit("agent_start", {});
+	await Promise.resolve();
+	expect(current.sent).toHaveLength(1);
+	expect(current.sent[0]?.content).toContain("bash-old-stopped");
+	expect(current.notifications.at(-1)).toMatchObject({
+		level: "warning",
+		message: "bg #old-stopped stopped · python3 run.py",
+	});
 });

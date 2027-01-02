@@ -22,10 +22,11 @@ dependency, not a separately loaded Pi extension.
 - `/bg-stop [id|all]` — lists active background jobs when called without arguments, or stops one
   job (full ID, `#shortId`, or `shortId`) or `all` active jobs directly without consuming a model
   turn.
-- In RPC mode (such as Kettu), active jobs also publish a live plain-text `aboveEditor` widget via
-  `setWidget("pi-bg-bash", ...)` and emit terminal/reminder `notify` cards, while `bg-bash-report`
-  messages wrap notifications in `<background-task-notification>` so RPC hosts classify background
-  follow-up turns cleanly.
+- In RPC mode (such as Kettu), active jobs publish a minimal one-line-per-job `aboveEditor`
+  widget via `setWidget("pi-bg-bash", ...)` and concise terminal/reminder `notify` cards, while
+  `bg-bash-report` messages wrap notifications in `<background-task-notification>`. Startup-restored
+  pending reports defer until the next `agent_start` in RPC mode so they never race a lazy-resumed
+  host's initial prompt.
 
 All three tools use deferred exposure, are inactive by default, and can be discovered with
 `tool_search` query `bg_bash`. There are no list or wait tools. Progress is bounded runtime context;

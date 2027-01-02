@@ -296,10 +296,7 @@ test("rpc mode publishes aboveEditor widget while jobs run and emits terminal UI
 	await vi.waitFor(() =>
 		expect(current.context.ui.setWidget).toHaveBeenLastCalledWith(
 			"pi-bg-bash",
-			expect.arrayContaining([
-				"Background Bash (1 running) · /bg-stop <id|all>",
-				expect.stringContaining("sleep 30"),
-			]),
+			[expect.stringContaining("sleep 30")],
 			{ placement: "aboveEditor" },
 		),
 	);
